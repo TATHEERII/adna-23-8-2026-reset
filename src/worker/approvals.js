@@ -30,8 +30,8 @@ export async function handleApprovals(request, env) {
     ).all()
     if (registers.results) {
       for (const r of registers.results) {
-        const owner = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(r.owner_id).first()
-        results.push({ ...r, owner_name: owner ? owner.username : 'Unknown', entity_type: 'register' })
+        const owner = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(r.owner_id).first()
+        results.push({ ...r, owner_name: owner ? owner.name : 'Unknown', entity_type: 'register' })
       }
     }
 
@@ -40,8 +40,8 @@ export async function handleApprovals(request, env) {
     ).all()
     if (closures.results) {
       for (const c of closures.results) {
-        const owner = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(c.owner_id).first()
-        results.push({ ...c, owner_name: owner ? owner.username : 'Unknown', entity_type: 'closure' })
+        const owner = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(c.owner_id).first()
+        results.push({ ...c, owner_name: owner ? owner.name : 'Unknown', entity_type: 'closure' })
       }
     }
 
@@ -50,8 +50,8 @@ export async function handleApprovals(request, env) {
     ).all()
     if (reopens.results) {
       for (const r of reopens.results) {
-        const owner = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(r.owner_id).first()
-        results.push({ ...r, owner_name: owner ? owner.username : 'Unknown', entity_type: 'reopen' })
+        const owner = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(r.owner_id).first()
+        results.push({ ...r, owner_name: owner ? owner.name : 'Unknown', entity_type: 'reopen' })
       }
     }
 
@@ -60,8 +60,8 @@ export async function handleApprovals(request, env) {
     ).all();
     if (purchases.results) {
       for (const p of purchases.results) {
-        const creator = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(p.created_by).first();
-        results.push({ ...p, owner_name: creator ? creator.username : 'Unknown', entity_type: 'purchase' });
+        const creator = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(p.created_by).first();
+        results.push({ ...p, owner_name: creator ? creator.name : 'Unknown', entity_type: 'purchase' });
       }
     }
 
@@ -70,8 +70,8 @@ export async function handleApprovals(request, env) {
     ).all();
     if (sales.results) {
       for (const s of sales.results) {
-        const creator = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(s.created_by).first();
-        results.push({ ...s, owner_name: creator ? creator.username : 'Unknown', entity_type: 'sale' });
+        const creator = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(s.created_by).first();
+        results.push({ ...s, owner_name: creator ? creator.name : 'Unknown', entity_type: 'sale' });
       }
     }
 
@@ -80,8 +80,8 @@ export async function handleApprovals(request, env) {
     ).all();
     if (expenses.results) {
       for (const e of expenses.results) {
-        const creator = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(e.created_by).first();
-        results.push({ ...e, owner_name: creator ? creator.username : 'Unknown', entity_type: 'expense' });
+        const creator = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(e.created_by).first();
+        results.push({ ...e, owner_name: creator ? creator.name : 'Unknown', entity_type: 'expense' });
       }
     }
 
@@ -90,8 +90,8 @@ export async function handleApprovals(request, env) {
     ).all();
     if (payments.results) {
       for (const p of payments.results) {
-        const creator = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(p.created_by).first();
-        results.push({ ...p, owner_name: creator ? creator.username : 'Unknown', entity_type: 'payment' });
+        const creator = await env.DB.prepare('SELECT name FROM users WHERE id = ?').bind(p.created_by).first();
+        results.push({ ...p, owner_name: creator ? creator.name : 'Unknown', entity_type: 'payment' });
       }
     }
 

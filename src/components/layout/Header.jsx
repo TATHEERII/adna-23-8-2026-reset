@@ -32,10 +32,10 @@ export default function Header({ user, onToggleSidebar, sidebarOpen, sidebarColl
       <div className="header-right">
         <div className="header-user">
           <div className="header-avatar">
-            {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+            {user?.name?.charAt(0)?.toUpperCase() || user?.username?.charAt(0)?.toUpperCase() || 'U'}
           </div>
           <div className="header-user-info">
-            <span className="header-user-name">{user?.name || 'User'}</span>
+            <span className="header-user-name">{user?.name || user?.username || 'User'}</span>
             <span className="header-user-role">{user?.role === 'admin' ? 'Admin' : 'User'}</span>
           </div>
         </div>

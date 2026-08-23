@@ -119,12 +119,12 @@ export function DataProvider({ children }) {
       try {
         const users = await getUserLookup()
         ;(users || []).forEach((u) => {
-          userMap[u.id] = u.name
+          userMap[u.id] = u.name || u.username
         })
       } catch {
         /* ignore — fall back to current user only below */
       }
-      if (user) userMap[user.id] = user.name
+      if (user) userMap[user.id] = user.name || user.username
       userMapRef.current = userMap
 
       setRegisters(registersData)
