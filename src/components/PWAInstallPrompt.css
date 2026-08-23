@@ -1,0 +1,63 @@
+.pwa-toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 320px;
+}
+
+.pwa-prompt,
+.pwa-offline,
+.pwa-update {
+  background: #1e293b;
+  color: #f8fafc;
+  padding: 16px;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+}
+
+.pwa-prompt p,
+.pwa-offline p,
+.pwa-update p {
+  margin: 0 0 12px 0;
+}
+
+.pwa-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.pwa-actions button,
+.pwa-offline button,
+.pwa-update button {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pwa-actions button:first-child,
+.pwa-update button {
+  background: #2563eb;
+  color: #fff;
+}
+
+.pwa-actions button:last-child,
+.pwa-offline button {
+  background: #475569;
+  color: #f8fafc;
+}
+
+.pwa-actions button:hover,
+.pwa-offline button:hover,
+.pwa-update button:hover {
+  opacity: 0.9;
+}

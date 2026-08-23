@@ -150,16 +150,6 @@
   to { transform: rotate(360deg); }
 }
 
-.login-hint {
-  font-size: var(--font-xs);
-  color: var(--color-gray-400);
-  text-align: center;
-  margin-top: var(--space-sm);
-}
-
-.login-hint strong {
-  color: var(--color-gray-600);
-}
 
 @media (max-width: 640px) {
   .login-card {
@@ -209,8 +199,4 @@
     padding: var(--space-xs) var(--space-sm);
   }
 
-  .login-hint {
-    font-size: var(--font-xs);
-    margin-top: var(--space-xs);
-  }
 }

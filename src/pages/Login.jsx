@@ -81,9 +81,6 @@ export default function Login({ onLogin }) {
             {loading && <span className="login-spinner" />}
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
-          <p className="login-hint">
-            Use <strong>admin</strong> / <strong>admin123</strong>
-          </p>
         </form>
       </div>
     </div>

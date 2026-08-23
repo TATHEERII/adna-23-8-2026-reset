@@ -1,4 +1,6 @@
-﻿import { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
+import './components/PWAInstallPrompt.css';
+import PWAInstallPrompt from './components/PWAInstallPrompt';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/layout/Layout'
 import Login from './pages/Login'
@@ -61,6 +63,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+        <PWAInstallPrompt />
       <AuthProvider user={user}>
         <SettingsProvider>
           <DataProvider>
@@ -88,3 +91,4 @@ export default function App() {
     </BrowserRouter>
   )
 }
+
