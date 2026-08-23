@@ -14,6 +14,7 @@ const typeIcons = {
   sale: '💰',
   expense: '🧾',
   payment: '💳',
+  closure: '🔒',
 }
 
 const typeLabels = {
@@ -22,6 +23,7 @@ const typeLabels = {
   sale: 'Sale',
   expense: 'Expense',
   payment: 'Payment',
+  closure: 'Closure',
 }
 
 const formatDate = (dateStr) => {
@@ -33,6 +35,7 @@ const formatDate = (dateStr) => {
 const getReferenceNumber = (item) => {
   switch (item.type) {
     case 'register':
+    case 'closure':
       return `REG-${item.id.replace('r', '').padStart(5, '0')}`
     case 'purchase':
       return item.purchaseNumber || '-'
@@ -49,7 +52,7 @@ const getReferenceNumber = (item) => {
 
 function findTransaction(lists, entityType, id) {
   const key = entityType
-  if (key === 'register') {
+  if (key === 'register' || key === 'closure') {
     return (lists.registers || []).find((r) => r.id === id) || null
   }
   if (key === 'purchase') {
@@ -78,7 +81,7 @@ export default function ApprovalBell({ user }) {
   const [selectedNotification, setSelectedNotification] = useState(null)
   const [showNotifDetailModal, setShowNotifDetailModal] = useState(false)
 
-  const { registers, purchases, sales, expenses, payments, approveItem, rejectItem, refreshData } = useData()
+  const { registers, purchases, sales, expenses, payments, approveItem, rejectItem, approveClosure, rejectClosure, refreshData } = useData()
   const notifTimerRef = useRef(null)
   const broadcastRef = useRef(null)
   const pendingDismissRef = useRef(new Set())
@@ -91,6 +94,11 @@ export default function ApprovalBell({ user }) {
       registers.forEach((r) => {
         if (r.status === 'pending' && r.ownerId !== currentId) {
           items.push({ ...r, type: 'register' })
+        }
+      })
+      registers.forEach((r) => {
+        if (r.status === 'pending_closure' && r.ownerId !== currentId) {
+          items.push({ ...r, type: 'closure' })
         }
       })
       purchases.forEach((p) => {
@@ -303,7 +311,11 @@ export default function ApprovalBell({ user }) {
     if (!item) return
 
     try {
-      await approveItem(item.type, item.id)
+      if (item.type === 'closure') {
+        await approveClosure(item.id)
+      } else {
+        await approveItem(item.type, item.id)
+      }
       broadcastRefresh()
       setShowDetailModal(false)
       setSelectedItem(null)
@@ -318,7 +330,11 @@ export default function ApprovalBell({ user }) {
     if (!item || !rejectionReason.trim()) return
 
     try {
-      await rejectItem(item.type, item.id, rejectionReason.trim())
+      if (item.type === 'closure') {
+        await rejectClosure(item.id, rejectionReason.trim())
+      } else {
+        await rejectItem(item.type, item.id, rejectionReason.trim())
+      }
       broadcastRefresh()
       setRejectionReason('')
       setShowRejectModal(false)
@@ -348,6 +364,7 @@ export default function ApprovalBell({ user }) {
   const getDescription = (item) => {
     switch (item.type) {
       case 'register':
+      case 'closure':
         return item.description || item.name
       case 'purchase':
         return item.description || item.supplierName
@@ -543,7 +560,7 @@ export default function ApprovalBell({ user }) {
             <div className="approval-bell-detail-row">
               <span className="approval-bell-detail-label">Status</span>
               <span className="approval-bell-detail-value">
-                <Badge variant={selectedItem.status === 'pending' ? 'warning' : selectedItem.status === 'approved' ? 'success' : 'danger'}>
+                <Badge variant={selectedItem.status === 'pending' || selectedItem.status === 'pending_closure' ? 'warning' : selectedItem.status === 'approved' || selectedItem.status === 'active' || selectedItem.status === 'closed' ? 'success' : 'danger'}>
                   {selectedItem.status}
                 </Badge>
               </span>

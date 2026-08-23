@@ -1,4 +1,4 @@
-﻿import { verifySession, generateId, nowISO, createAuditLog } from './lib.js';
+﻿import { verifySession, generateId, nowISO, createAuditLog, createNotification } from './lib.js';
 
 export async function handleRegisters(request, env) {
   const url = new URL(request.url);
@@ -80,6 +80,188 @@ export async function handleRegisters(request, env) {
       status: 201,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
+  }
+
+  if (method === 'POST' && url.pathname.endsWith('/request-closure')) {
+    const id = url.pathname.split('/')[3]
+    const body = await request.json().catch(() => ({}))
+    const reason = body.reason || ''
+
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    if (!register) {
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (register.status !== 'active') {
+      return new Response(JSON.stringify({ error: 'Only active registers can be closed' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const requesterName = user.name || user.username
+    const now = nowISO()
+    await env.DB.prepare(
+      `UPDATE registers SET status = 'pending_closure', updated_at = ? WHERE id = ?`
+    ).bind(now, id).run()
+
+    // Best-effort: remember who requested the closure so they (and not the
+    // approver) are notified of the outcome. Skipped silently if the
+    // `requested_by` column has not been migrated yet.
+    try {
+      await env.DB.prepare(
+        `UPDATE registers SET requested_by = ? WHERE id = ?`
+      ).bind(user.id, id).run()
+    } catch { /* column may not exist until migration is applied */ }
+
+    await createAuditLog(env, {
+      user: user.username,
+      action: 'submit',
+      module: 'RegisterClosure',
+      reference: id,
+      description: `${requesterName} requested closure of register ${register.name}${reason ? ': ' + reason : ''}`,
+      oldStatus: 'active',
+      newStatus: 'pending_closure',
+    })
+
+    // Notify the register owner that a closure was requested.
+    await createNotification(env, {
+      userId: register.owner_id,
+      type: 'closure_register',
+      reference: id,
+      message: `${requesterName} requested closure of register ${register.name}`,
+      read: 0,
+    })
+
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    return new Response(JSON.stringify(updated), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+
+  if (method === 'POST' && url.pathname.endsWith('/approve-closure')) {
+    const id = url.pathname.split('/')[3]
+
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    if (!register) {
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (register.status !== 'pending_closure') {
+      return new Response(JSON.stringify({ error: 'Register is not pending closure' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (register.owner_id === user.id) {
+      return new Response(JSON.stringify({ error: 'Cannot approve your own closure request' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const now = nowISO()
+    await env.DB.prepare(
+      `UPDATE registers SET status = 'closed', rejection_reason = '', updated_at = ? WHERE id = ?`
+    ).bind(now, id).run()
+
+    // Best-effort: set closed_at if the column exists on this schema version.
+    try {
+      await env.DB.prepare(
+        `UPDATE registers SET closed_at = ? WHERE id = ?`
+      ).bind(now, id).run()
+    } catch {
+      // Column may not exist yet until migration is applied — safe to ignore.
+    }
+
+    await createAuditLog(env, {
+      user: user.username,
+      action: 'approve',
+      module: 'RegisterClosure',
+      reference: id,
+      description: `Approved closure of register ${register.name}`,
+      oldStatus: 'pending_closure',
+      newStatus: 'closed',
+    })
+
+    await createNotification(env, {
+      userId: register.owner_id,
+      type: 'closure_register',
+      reference: id,
+      message: `Your register ${register.name} has been closed`,
+      read: 0,
+    })
+
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    return new Response(JSON.stringify(updated), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+
+  if (method === 'POST' && url.pathname.endsWith('/reject-closure')) {
+    const id = url.pathname.split('/')[3]
+    const body = await request.json().catch(() => ({}))
+    const reason = body.rejection_reason || ''
+
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    if (!register) {
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (register.status !== 'pending_closure') {
+      return new Response(JSON.stringify({ error: 'Register is not pending closure' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (register.owner_id === user.id) {
+      return new Response(JSON.stringify({ error: 'Cannot reject your own closure request' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const now = nowISO()
+    await env.DB.prepare(
+      `UPDATE registers SET status = 'active', rejection_reason = ?, updated_at = ? WHERE id = ?`
+    ).bind(reason, now, id).run()
+
+    await createAuditLog(env, {
+      user: user.username,
+      action: 'reject',
+      module: 'RegisterClosure',
+      reference: id,
+      description: `Rejected closure of register ${register.name}`,
+      oldStatus: 'pending_closure',
+      newStatus: 'active',
+    })
+
+    await createNotification(env, {
+      userId: register.owner_id,
+      type: 'closure_register',
+      reference: id,
+      message: `Your register closure request for ${register.name} was rejected`,
+      read: 0,
+    })
+
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    return new Response(JSON.stringify(updated), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
   }
 
   if (method === 'PUT' && url.pathname.startsWith('/api/registers/')) {

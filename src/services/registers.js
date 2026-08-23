@@ -19,3 +19,15 @@ export async function createRegister(data) {
 export async function updateRegister(id, data) {
   return api.put(`/api/registers/${id}`, data)
 }
+
+export async function requestRegisterClosure(id, reason = '') {
+  return api.post(`/api/registers/${id}/request-closure`, { reason })
+}
+
+export async function approveRegisterClosure(id) {
+  return api.post(`/api/registers/${id}/approve-closure`)
+}
+
+export async function rejectRegisterClosure(id, rejection_reason) {
+  return api.post(`/api/registers/${id}/reject-closure`, { rejection_reason })
+}

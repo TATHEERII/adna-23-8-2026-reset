@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS registers (
   status TEXT DEFAULT 'draft',
   owner_id TEXT NOT NULL,
   rejection_reason TEXT,
+  closed_at TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (owner_id) REFERENCES users(id)
@@ -195,3 +196,8 @@ CREATE INDEX IF NOT EXISTS idx_payments_register ON payments(register_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_date ON audit_logs(date);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_sync_queue_timestamp ON sync_queue(timestamp);
+
+-- Migrations: add columns that were introduced after initial deployment.
+-- These are safe to run multiple times on newer schema versions.
+ALTER TABLE registers ADD COLUMN closed_at TEXT;
+ALTER TABLE registers ADD COLUMN requested_by TEXT;

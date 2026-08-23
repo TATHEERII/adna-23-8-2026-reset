@@ -6,6 +6,9 @@ import {
   getRegisters,
   createRegister as svcCreateRegister,
   updateRegister as svcUpdateRegister,
+  requestRegisterClosure as svcRequestClosure,
+  approveRegisterClosure as svcApproveClosure,
+  rejectRegisterClosure as svcRejectClosure,
 } from '../services/registers'
 import {
   getPurchases,
@@ -219,6 +222,36 @@ export function DataProvider({ children }) {
     []
   )
 
+  const requestClosure = useCallback(
+    async (id, reason) => {
+      const res = await svcRequestClosure(id, reason)
+      replaceIn(setRegisters, dbToRegister(res, userMapRef.current))
+      broadcastRefresh()
+      return res
+    },
+    []
+  )
+
+  const approveClosure = useCallback(
+    async (id) => {
+      const res = await svcApproveClosure(id)
+      replaceIn(setRegisters, dbToRegister(res, userMapRef.current))
+      broadcastRefresh()
+      return res
+    },
+    []
+  )
+
+  const rejectClosure = useCallback(
+    async (id, rejection_reason) => {
+      const res = await svcRejectClosure(id, rejection_reason)
+      replaceIn(setRegisters, dbToRegister(res, userMapRef.current))
+      broadcastRefresh()
+      return res
+    },
+    []
+  )
+
   // --- Purchases -----------------------------------------------------
   const createPurchase = useCallback(
     async (data) => {
@@ -374,6 +407,9 @@ export function DataProvider({ children }) {
         updatePayment,
         approveItem,
         rejectItem,
+        requestClosure,
+        approveClosure,
+        rejectClosure,
       }}
     >
       {children}

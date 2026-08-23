@@ -36,7 +36,7 @@ export default function Approvals() {
     return `${currencySymbol}${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   }
 
-  const { registers, purchases, sales, expenses, payments, approveItem, rejectItem } = useData()
+  const { registers, purchases, sales, expenses, payments, approveItem, rejectItem, approveClosure, rejectClosure } = useData()
 
   const current = useAuth()
 
@@ -48,6 +48,10 @@ export default function Approvals() {
 
   const pendingRegisters = useMemo(() => {
     return registers.filter((r) => r.status === 'pending' && r.ownerId !== current.id)
+  }, [registers, current.id])
+
+  const pendingClosures = useMemo(() => {
+    return registers.filter((r) => r.status === 'pending_closure' && r.ownerId !== current.id)
   }, [registers, current.id])
 
   const pendingPurchases = useMemo(() => {
@@ -81,7 +85,11 @@ export default function Approvals() {
     if (!item) return
 
     try {
-      await approveItem(item.type, item.id)
+      if (item.type === 'closure') {
+        await approveClosure(item.id)
+      } else {
+        await approveItem(item.type, item.id)
+      }
       setShowViewModal(false)
       setSelectedItem(null)
     } catch (err) {
@@ -94,7 +102,11 @@ export default function Approvals() {
     if (!item || !rejectionReason.trim()) return
 
     try {
-      await rejectItem(item.type, item.id, rejectionReason.trim())
+      if (item.type === 'closure') {
+        await rejectClosure(item.id, rejectionReason.trim())
+      } else {
+        await rejectItem(item.type, item.id, rejectionReason.trim())
+      }
       setRejectionReason('')
       setShowRejectModal(false)
       setShowViewModal(false)
@@ -107,6 +119,7 @@ export default function Approvals() {
   const getReferenceNumber = (item) => {
     switch (item.type) {
       case 'register':
+      case 'closure':
         return `REG-${item.id.replace('r', '').padStart(5, '0')}`
       case 'purchase':
         return item.purchaseNumber || '-'
@@ -156,6 +169,7 @@ export default function Approvals() {
   const getRegisterName = (item) => {
     switch (item.type) {
       case 'register':
+      case 'closure':
         return '-'
       case 'purchase':
       case 'sale':
@@ -169,6 +183,7 @@ export default function Approvals() {
 
   const tabs = [
     { key: 'registers', label: 'Registers', count: pendingRegisters.length },
+    { key: 'closures', label: 'Closures', count: pendingClosures.length },
     { key: 'purchases', label: 'Purchases', count: pendingPurchases.length },
     { key: 'sales', label: 'Sales', count: pendingSales.length },
     { key: 'expenses', label: 'Expenses', count: pendingExpenses.length },
@@ -185,6 +200,8 @@ export default function Approvals() {
     switch (activeTab) {
       case 'registers':
         return pendingRegisters.map((r) => ({ ...r, type: 'register' }))
+      case 'closures':
+        return pendingClosures.map((r) => ({ ...r, type: 'closure' }))
       case 'purchases':
         return pendingPurchases.map((p) => ({ ...p, type: 'purchase' }))
       case 'sales':
@@ -243,6 +260,8 @@ export default function Approvals() {
     switch (type) {
       case 'register':
         return 'Register'
+      case 'closure':
+        return 'Closure'
       case 'purchase':
         return 'Purchase'
       case 'sale':
@@ -260,6 +279,8 @@ export default function Approvals() {
     switch (type) {
       case 'register':
         return 'info'
+      case 'closure':
+        return 'danger'
       case 'purchase':
         return 'danger'
       case 'sale':
@@ -339,6 +360,12 @@ export default function Approvals() {
               <div className="view-row view-rejection">
                 <span className="view-label">Rejection Reason</span>
                 <span className="view-value view-rejection-text">{selectedItem.rejectionReason}</span>
+              </div>
+            )}
+            {selectedItem.type === 'closure' && selectedItem.closedAt && (
+              <div className="view-row">
+                <span className="view-label">Closed Date</span>
+                <span className="view-value">{new Date(selectedItem.closedAt).toLocaleString()}</span>
               </div>
             )}
             <div className="modal-form-actions">

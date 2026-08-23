@@ -27,11 +27,21 @@ export async function handleApprovals(request, env) {
 
     const registers = await env.DB.prepare(
       "SELECT id, name, status, owner_id, created_at, 'register' as type, 'Register' as label FROM registers WHERE status = 'pending'"
-    ).all();
+    ).all()
     if (registers.results) {
       for (const r of registers.results) {
-        const owner = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(r.owner_id).first();
-        results.push({ ...r, owner_name: owner ? owner.username : 'Unknown', entity_type: 'register' });
+        const owner = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(r.owner_id).first()
+        results.push({ ...r, owner_name: owner ? owner.username : 'Unknown', entity_type: 'register' })
+      }
+    }
+
+    const closures = await env.DB.prepare(
+      "SELECT id, name, status, owner_id, created_at, 'closure' as type, 'Closure' as label FROM registers WHERE status = 'pending_closure'"
+    ).all()
+    if (closures.results) {
+      for (const c of closures.results) {
+        const owner = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(c.owner_id).first()
+        results.push({ ...c, owner_name: owner ? owner.username : 'Unknown', entity_type: 'closure' })
       }
     }
 

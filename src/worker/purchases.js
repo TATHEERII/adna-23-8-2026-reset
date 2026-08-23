@@ -58,9 +58,17 @@ export async function handlePurchases(request, env) {
   }
 
   if (method === 'POST' && url.pathname === '/api/purchases') {
-    const body = await request.json();
-    const id = generateId();
-    const now = nowISO();
+    const body = await request.json()
+    const register = await env.DB.prepare('SELECT status FROM registers WHERE id = ?').bind(body.register_id).first()
+    if (register && register.status === 'closed') {
+      return new Response(JSON.stringify({ error: 'Cannot create transaction in a closed register' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const id = generateId()
+    const now = nowISO()
 
     await env.DB.prepare(
       `INSERT INTO purchases (id, purchase_number, date, register_id, supplier_name, description, amount, status, created_by, rejection_reason, created_at, updated_at)
@@ -85,16 +93,25 @@ export async function handlePurchases(request, env) {
   }
 
   if (method === 'PUT' && url.pathname.startsWith('/api/purchases/')) {
-    const id = url.pathname.split('/')[3];
-    const body = await request.json();
-    const now = nowISO();
+    const id = url.pathname.split('/')[3]
+    const body = await request.json()
+    const now = nowISO()
 
-    const existing = await env.DB.prepare('SELECT * FROM purchases WHERE id = ?').bind(id).first();
+    const existing = await env.DB.prepare('SELECT * FROM purchases WHERE id = ?').bind(id).first()
     if (!existing) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      })
+    }
+
+    const registerId = body.register_id || existing.register_id
+    const register = await env.DB.prepare('SELECT status FROM registers WHERE id = ?').bind(registerId).first()
+    if (register && register.status === 'closed') {
+      return new Response(JSON.stringify({ error: 'Cannot update transaction in a closed register' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
 
     await env.DB.prepare(

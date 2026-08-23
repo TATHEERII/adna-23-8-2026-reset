@@ -28,6 +28,7 @@ export function dbToRegister(row, userMap = {}) {
     createdBy: resolveName(ownerId, userMap),
     createdById: ownerId,
     rejectionReason: row.rejection_reason || '',
+    closedAt: row.closed_at || null,
     createdAt: row.created_at,
     createdDate: row.created_at,
     updatedAt: row.updated_at,

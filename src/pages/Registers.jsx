@@ -25,6 +25,8 @@ const statusOptions = [
   { value: 'draft', label: 'Draft' },
   { value: 'pending', label: 'Pending Approval' },
   { value: 'active', label: 'Active' },
+  { value: 'pending_closure', label: 'Pending Closure' },
+  { value: 'closed', label: 'Closed' },
   { value: 'rejected', label: 'Rejected' },
 ]
 
@@ -34,6 +36,10 @@ const statusVariant = (status) => {
       return 'success'
     case 'pending':
       return 'warning'
+    case 'pending_closure':
+      return 'warning'
+    case 'closed':
+      return 'default'
     case 'rejected':
       return 'danger'
     case 'draft':
@@ -51,14 +57,16 @@ export default function Registers() {
     return `${currencySymbol}${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   }
 
-  const { registers, createRegister, updateRegister, approveItem, rejectItem } = useData()
+  const { registers, createRegister, updateRegister, approveItem, rejectItem, requestClosure, approveClosure, rejectClosure } = useData()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showViewModal, setShowViewModal] = useState(false)
   const [showRejectModal, setShowRejectModal] = useState(false)
+  const [showClosureModal, setShowClosureModal] = useState(false)
   const [selectedRegister, setSelectedRegister] = useState(null)
   const [rejectionReason, setRejectionReason] = useState('')
+  const [closureReason, setClosureReason] = useState('')
 
   const [formData, setFormData] = useState({
     name: '',
@@ -175,6 +183,52 @@ export default function Registers() {
     }
   }
 
+  const handleRequestClosure = async (e) => {
+    e.preventDefault()
+    if (!selectedRegister || !closureReason.trim()) return
+
+    try {
+      await requestClosure(selectedRegister.id, closureReason.trim())
+      setClosureReason('')
+      setShowClosureModal(false)
+      setShowViewModal(false)
+      setSelectedRegister(null)
+    } catch (err) {
+      alert(err.message || 'Failed to request closure')
+    }
+  }
+
+  const handleApproveClosure = async (registerId) => {
+    try {
+      await approveClosure(registerId)
+      setShowViewModal(false)
+      setSelectedRegister(null)
+    } catch (err) {
+      alert(err.message || 'Failed to approve closure')
+    }
+  }
+
+  const handleRejectClosure = async (e) => {
+    e.preventDefault()
+    if (!selectedRegister || !rejectionReason.trim()) return
+
+    try {
+      await rejectClosure(selectedRegister.id, rejectionReason.trim())
+      setRejectionReason('')
+      setShowRejectModal(false)
+      setShowViewModal(false)
+      setSelectedRegister(null)
+    } catch (err) {
+      alert(err.message || 'Failed to reject closure')
+    }
+  }
+
+  const openClosureRequest = (register) => {
+    setSelectedRegister(register)
+    setClosureReason('')
+    setShowClosureModal(true)
+  }
+
   const openView = (register) => {
     setSelectedRegister(register)
     setShowViewModal(true)
@@ -194,6 +248,18 @@ export default function Registers() {
 
   const canReject = (register) => {
     if (register.status !== 'pending') return false
+    if (register.ownerId === current.id) return false
+    return true
+  }
+
+  const canApproveClosure = (register) => {
+    if (register.status !== 'pending_closure') return false
+    if (register.ownerId === current.id) return false
+    return true
+  }
+
+  const canRejectClosure = (register) => {
+    if (register.status !== 'pending_closure') return false
     if (register.ownerId === current.id) return false
     return true
   }
@@ -259,9 +325,29 @@ export default function Registers() {
           )
         }
 
+        if (row.status === 'active' && isOwner(row)) {
+          actions.push(
+            <button key="close" className="table-action-btn table-action-btn-danger" onClick={() => openClosureRequest(row)} title="Request Closure">
+              Close Register
+            </button>
+          )
+        }
+
         if (row.status === 'active') {
           actions.push(
             <span key="readonly" className="table-action-readonly">Read Only</span>
+          )
+        }
+
+        if (row.status === 'pending_closure') {
+          actions.push(
+            <span key="closure-pending" className="table-action-readonly">Closure Pending</span>
+          )
+        }
+
+        if (row.status === 'closed') {
+          actions.push(
+            <span key="closed" className="table-action-readonly">Closed</span>
           )
         }
 
@@ -366,6 +452,12 @@ export default function Registers() {
               <span className="view-label">Status</span>
               <span className="view-value"><Badge variant={statusVariant(selectedRegister.status)}>{selectedRegister.status}</Badge></span>
             </div>
+            {selectedRegister.status === 'closed' && selectedRegister.closedAt && (
+              <div className="view-row">
+                <span className="view-label">Closed Date</span>
+                <span className="view-value">{new Date(selectedRegister.closedAt).toLocaleString()}</span>
+              </div>
+            )}
             <div className="view-row">
               <span className="view-label">Description</span>
               <span className="view-value">{selectedRegister.description || '-'}</span>
@@ -383,6 +475,12 @@ export default function Registers() {
               )}
               {canReject(selectedRegister) && (
                 <Button variant="danger" onClick={() => { setShowViewModal(false); setShowRejectModal(true); }}>Reject</Button>
+              )}
+              {canApproveClosure(selectedRegister) && (
+                <Button onClick={() => handleApproveClosure(selectedRegister.id)}>Approve Closure</Button>
+              )}
+              {canRejectClosure(selectedRegister) && (
+                <Button variant="danger" onClick={() => { setShowViewModal(false); setShowRejectModal(true); }}>Reject Closure</Button>
               )}
             </div>
           </div>
@@ -403,6 +501,27 @@ export default function Registers() {
             <div className="modal-form-actions">
               <Button type="button" variant="secondary" onClick={() => { setShowRejectModal(false); setRejectionReason(''); }}>Cancel</Button>
               <Button type="submit" variant="danger">Reject</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal open={showClosureModal} onClose={() => { setShowClosureModal(false); setClosureReason(''); setSelectedRegister(null); }} title="Request Register Closure">
+        {selectedRegister && (
+          <form onSubmit={handleRequestClosure}>
+            <div className="closure-warning">
+              <p><strong>Warning:</strong> Closing this register will lock it for all new transactions (Purchase, Sale, Payment, Expense). Only view access will remain.</p>
+              <p>Register: <strong>{selectedRegister.name}</strong></p>
+            </div>
+            <Input
+              label="Reason for Closure"
+              placeholder="Enter reason for closure (optional)"
+              value={closureReason}
+              onChange={(e) => setClosureReason(e.target.value)}
+            />
+            <div className="modal-form-actions">
+              <Button type="button" variant="secondary" onClick={() => { setShowClosureModal(false); setClosureReason(''); setSelectedRegister(null); }}>Cancel</Button>
+              <Button type="submit" variant="danger">Request Closure</Button>
             </div>
           </form>
         )}
