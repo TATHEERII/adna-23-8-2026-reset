@@ -258,6 +258,16 @@
   color: #92400e;
 }
 
+.approval-bell-status-pending_closure {
+  background-color: var(--color-warning-light);
+  color: #92400e;
+}
+
+.approval-bell-status-pending_reopen {
+  background-color: var(--color-warning-light);
+  color: #92400e;
+}
+
 .approval-bell-status-approved {
   background-color: var(--color-success-light);
   color: #15803d;

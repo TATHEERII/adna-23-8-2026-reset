@@ -55,7 +55,7 @@ const getReferenceNumber = (item) => {
 
 function findTransaction(lists, entityType, id) {
   const key = entityType
-  if (key === 'register' || key === 'closure') {
+  if (key === 'register' || key === 'closure' || key === 'reopen') {
     return (lists.registers || []).find((r) => r.id === id) || null
   }
   if (key === 'purchase') {
@@ -415,7 +415,11 @@ export default function ApprovalBell({ user }) {
 
   const notificationEntityType = selectedNotification?.type?.startsWith('approval_')
     ? selectedNotification.type.replace('approval_', '')
-    : null
+    : selectedNotification?.type === 'reopen_register'
+      ? 'reopen'
+      : selectedNotification?.type === 'closure_register'
+        ? 'closure'
+        : null
 
   const notifTransaction = useMemo(() => {
     if (!selectedNotification || !notificationEntityType) return null
@@ -574,7 +578,7 @@ export default function ApprovalBell({ user }) {
             <div className="approval-bell-detail-row">
               <span className="approval-bell-detail-label">Status</span>
               <span className="approval-bell-detail-value">
-                <Badge variant={selectedItem.status === 'pending' || selectedItem.status === 'pending_closure' ? 'warning' : selectedItem.status === 'approved' || selectedItem.status === 'active' || selectedItem.status === 'closed' ? 'success' : 'danger'}>
+                <Badge variant={selectedItem.status === 'pending' || selectedItem.status === 'pending_closure' || selectedItem.status === 'pending_reopen' ? 'warning' : selectedItem.status === 'approved' || selectedItem.status === 'active' || selectedItem.status === 'closed' ? 'success' : 'danger'}>
                   {selectedItem.status}
                 </Badge>
               </span>

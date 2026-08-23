@@ -12,6 +12,8 @@ import './Approvals.css'
 const statusVariant = (status) => {
   switch (status) {
     case 'pending':
+    case 'pending_closure':
+    case 'pending_reopen':
       return 'warning'
     case 'approved':
       return 'success'
