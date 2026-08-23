@@ -1,1 +1,1 @@
-UPDATE users SET password_hash='$2b$10$JeH3E9oJ4NeDryVIZxoGKeEW/2sEjdlPzsiAlXNuT9pjUIACYsKG6' WHERE username='admin';
+UPDATE users SET password_hash='$2b$10$6yCFAkq07MHjYu8ozgd1futbvfwroCiy2td1q5Xjc87O/f8sAv3AK' WHERE username='admin';

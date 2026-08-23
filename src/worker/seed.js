@@ -11,7 +11,7 @@ export async function seed(env) {
   }
 
   // Hash password for admin
-  const passwordHash = await bcrypt.hash('admin123', 10);
+  const passwordHash = await bcrypt.hash('Fatima7077@', 10);
   
   // Insert admin user
   const adminId = 'user-admin-001';
@@ -23,7 +23,7 @@ export async function seed(env) {
     'admin',
     passwordHash,
     'System Admin',
-    'admin@importbusiness.com',
+    'imranafmdc@gmail.com',
     'admin',
     'active',
     JSON.stringify({
