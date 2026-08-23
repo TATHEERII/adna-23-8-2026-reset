@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+﻿import { useState, useMemo } from 'react'
 import { useSettings } from '../context/SettingsContext'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
@@ -70,6 +70,7 @@ export default function Registers() {
   const [showReopenModal, setShowReopenModal] = useState(false)
   const [selectedRegister, setSelectedRegister] = useState(null)
   const [rejectionReason, setRejectionReason] = useState('')
+  const [openingBalanceError, setOpeningBalanceError] = useState('')
   const [closureReason, setClosureReason] = useState('')
   const [reopenReason, setReopenReason] = useState('')
 
@@ -98,9 +99,21 @@ export default function Registers() {
     setFormData({ name: '', type: 'Import', openingBalance: '', description: '' })
   }
 
+  const handleOpeningBalanceChange = (e) => {
+    const value = e.target.value
+    const cleaned = value.replace(/[^0-9.]/g, '')
+    const parts = cleaned.split('.')
+    const final = parts.length > 2 ? parts[0] + '.' + parts.slice(1).join('') : cleaned
+
+    const hasInvalidChars = value !== cleaned || parts.length > 2
+
+    setFormData((prev) => ({ ...prev, openingBalance: final }))
+    setOpeningBalanceError(hasInvalidChars ? 'Please enter a valid number' : '')
+  }
+
   const handleCreate = async (e) => {
     e.preventDefault()
-    if (!formData.name.trim()) return
+    if (!formData.name.trim() || openingBalanceError) return
 
     const newRegister = {
       name: formData.name.trim(),
@@ -113,6 +126,7 @@ export default function Registers() {
     try {
       await createRegister(newRegister)
       resetForm()
+      setOpeningBalanceError('')
       setShowCreateModal(false)
     } catch (err) {
       alert(err.message || 'Failed to create register')
@@ -128,11 +142,12 @@ export default function Registers() {
       description: register.description || '',
     })
     setShowCreateModal(true)
+    setOpeningBalanceError('')
   }
 
   const handleUpdateDraft = async (e) => {
     e.preventDefault()
-    if (!selectedRegister || !formData.name.trim()) return
+    if (!selectedRegister || !formData.name.trim() || openingBalanceError) return
 
     try {
       await updateRegister(selectedRegister.id, {
@@ -142,12 +157,12 @@ export default function Registers() {
         description: formData.description.trim(),
       })
 
-      // If this was a rejected register, resubmit it for approval after updating.
       if (selectedRegister.status === 'rejected') {
         await updateRegister(selectedRegister.id, { status: 'pending' })
       }
 
       resetForm()
+      setOpeningBalanceError('')
       setSelectedRegister(null)
       setShowCreateModal(false)
     } catch (err) {
@@ -220,7 +235,7 @@ export default function Registers() {
     try {
       await rejectClosure(selectedRegister.id, rejectionReason.trim())
       setRejectionReason('')
-      setShowRejectModal(false)
+      setShowClosureModal(false)
       setShowViewModal(false)
       setSelectedRegister(null)
     } catch (err) {
@@ -260,7 +275,7 @@ export default function Registers() {
     try {
       await rejectReopen(selectedRegister.id, rejectionReason.trim())
       setRejectionReason('')
-      setShowRejectModal(false)
+      setShowReopenModal(false)
       setShowViewModal(false)
       setSelectedRegister(null)
     } catch (err) {
@@ -486,7 +501,10 @@ export default function Registers() {
               type="number"
               placeholder="0.00"
               value={formData.openingBalance}
-              onChange={(e) => setFormData((prev) => ({ ...prev, openingBalance: e.target.value }))}
+              onChange={handleOpeningBalanceChange}
+              error={openingBalanceError}
+              min="0"
+              step="0.01"
             />
             <Input
               label="Description"

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+﻿import { useState, useMemo } from 'react'
 import { useSettings } from '../context/SettingsContext'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
@@ -61,6 +61,7 @@ export default function Purchase() {
   const [showRejectModal, setShowRejectModal] = useState(false)
   const [selectedPurchase, setSelectedPurchase] = useState(null)
   const [rejectionReason, setRejectionReason] = useState('')
+  const [amountError, setAmountError] = useState('')
 
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
@@ -108,9 +109,21 @@ export default function Purchase() {
     })
   }
 
+  const handleAmountChange = (e) => {
+    const value = e.target.value
+    const cleaned = value.replace(/[^0-9.]/g, '')
+    const parts = cleaned.split('.')
+    const final = parts.length > 2 ? parts[0] + '.' + parts.slice(1).join('') : cleaned
+    
+    const hasInvalidChars = value !== cleaned || parts.length > 2
+    
+    setFormData((prev) => ({ ...prev, amount: final }))
+    setAmountError(hasInvalidChars ? 'Please enter a valid number' : '')
+  }
+
   const handleCreate = async (e) => {
     e.preventDefault()
-    if (!formData.supplierName.trim() || !formData.registerId || !formData.amount) return
+    if (!formData.supplierName.trim() || !formData.registerId || !formData.amount || amountError) return
 
     const newPurchase = {
       purchaseNumber: generatePurchaseNumber(purchases),
@@ -126,6 +139,7 @@ export default function Purchase() {
     try {
       await createPurchase(newPurchase)
       resetForm()
+      setAmountError('')
       setShowCreateModal(false)
     } catch (err) {
       alert(err.message || 'Failed to create purchase')
@@ -143,11 +157,12 @@ export default function Purchase() {
       notes: purchase.notes || '',
     })
     setShowCreateModal(true)
+    setAmountError('')
   }
 
   const handleUpdateDraft = async (e) => {
     e.preventDefault()
-    if (!selectedPurchase || !formData.supplierName.trim() || !formData.registerId || !formData.amount) return
+    if (!selectedPurchase || !formData.supplierName.trim() || !formData.registerId || !formData.amount || amountError) return
 
     try {
       await updatePurchase(selectedPurchase.id, {
@@ -160,12 +175,12 @@ export default function Purchase() {
         notes: formData.notes.trim(),
       })
 
-      // If this was a rejected purchase, resubmit it for approval after updating.
       if (selectedPurchase.status === 'rejected') {
         await updatePurchase(selectedPurchase.id, { status: 'pending' })
       }
 
       resetForm()
+      setAmountError('')
       setSelectedPurchase(null)
       setShowCreateModal(false)
     } catch (err) {
@@ -381,7 +396,10 @@ export default function Purchase() {
               type="number"
               placeholder="0.00"
               value={formData.amount}
-              onChange={(e) => setFormData((prev) => ({ ...prev, amount: e.target.value }))}
+              onChange={handleAmountChange}
+              error={amountError}
+              min="0"
+              step="0.01"
               required
             />
             <Input

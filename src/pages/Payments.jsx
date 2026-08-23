@@ -72,6 +72,7 @@ export default function Payments() {
   const [showRejectModal, setShowRejectModal] = useState(false)
   const [selectedPayment, setSelectedPayment] = useState(null)
   const [rejectionReason, setRejectionReason] = useState('')
+  const [amountError, setAmountError] = useState('')
 
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
@@ -127,9 +128,21 @@ export default function Payments() {
     })
   }
 
+  const handleAmountChange = (e) => {
+    const value = e.target.value
+    const cleaned = value.replace(/[^0-9.]/g, '')
+    const parts = cleaned.split('.')
+    const final = parts.length > 2 ? parts[0] + '.' + parts.slice(1).join('') : cleaned
+
+    const hasInvalidChars = value !== cleaned || parts.length > 2
+
+    setFormData((prev) => ({ ...prev, amount: final }))
+    setAmountError(hasInvalidChars ? 'Please enter a valid number' : '')
+  }
+
   const handleCreate = async (e) => {
     e.preventDefault()
-    if (!formData.partyName.trim() || !formData.registerId || !formData.amount) return
+    if (!formData.partyName.trim() || !formData.registerId || !formData.amount || amountError) return
 
     const newPayment = {
       paymentNumber: generatePaymentNumber(payments),
@@ -148,6 +161,7 @@ export default function Payments() {
     try {
       await createPayment(newPayment)
       resetForm()
+      setAmountError('')
       setShowCreateModal(false)
     } catch (err) {
       alert(err.message || 'Failed to create payment')
@@ -168,11 +182,12 @@ export default function Payments() {
       notes: payment.notes || '',
     })
     setShowCreateModal(true)
+    setAmountError('')
   }
 
   const handleUpdateDraft = async (e) => {
     e.preventDefault()
-    if (!selectedPayment || !formData.partyName.trim() || !formData.registerId || !formData.amount) return
+    if (!selectedPayment || !formData.partyName.trim() || !formData.registerId || !formData.amount || amountError) return
 
     try {
       await updatePayment(selectedPayment.id, {
@@ -188,12 +203,12 @@ export default function Payments() {
         notes: formData.notes.trim(),
       })
 
-      // If this was a rejected payment, resubmit it for approval after updating.
       if (selectedPayment.status === 'rejected') {
         await updatePayment(selectedPayment.id, { status: 'pending' })
       }
 
       resetForm()
+      setAmountError('')
       setSelectedPayment(null)
       setShowCreateModal(false)
     } catch (err) {
@@ -438,7 +453,10 @@ export default function Payments() {
               type="number"
               placeholder="0.00"
               value={formData.amount}
-              onChange={(e) => setFormData((prev) => ({ ...prev, amount: e.target.value }))}
+              onChange={handleAmountChange}
+              error={amountError}
+              min="0"
+              step="0.01"
               required
             />
             <Select

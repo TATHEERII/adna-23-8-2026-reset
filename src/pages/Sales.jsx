@@ -67,6 +67,7 @@ export default function Sales() {
   const [showRejectModal, setShowRejectModal] = useState(false)
   const [selectedSale, setSelectedSale] = useState(null)
   const [rejectionReason, setRejectionReason] = useState('')
+  const [amountError, setAmountError] = useState('')
 
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
@@ -116,9 +117,21 @@ export default function Sales() {
     })
   }
 
+  const handleAmountChange = (e) => {
+    const value = e.target.value
+    const cleaned = value.replace(/[^0-9.]/g, '')
+    const parts = cleaned.split('.')
+    const final = parts.length > 2 ? parts[0] + '.' + parts.slice(1).join('') : cleaned
+
+    const hasInvalidChars = value !== cleaned || parts.length > 2
+
+    setFormData((prev) => ({ ...prev, amount: final }))
+    setAmountError(hasInvalidChars ? 'Please enter a valid number' : '')
+  }
+
   const handleCreate = async (e) => {
     e.preventDefault()
-    if (!formData.customerName.trim() || !formData.registerId || !formData.amount) return
+    if (!formData.customerName.trim() || !formData.registerId || !formData.amount || amountError) return
 
     const newSale = {
       saleNumber: generateSaleNumber(sales),
@@ -135,6 +148,7 @@ export default function Sales() {
     try {
       await createSale(newSale)
       resetForm()
+      setAmountError('')
       setShowCreateModal(false)
     } catch (err) {
       alert(err.message || 'Failed to create sale')
@@ -153,11 +167,12 @@ export default function Sales() {
       notes: sale.notes || '',
     })
     setShowCreateModal(true)
+    setAmountError('')
   }
 
   const handleUpdateDraft = async (e) => {
     e.preventDefault()
-    if (!selectedSale || !formData.customerName.trim() || !formData.registerId || !formData.amount) return
+    if (!selectedSale || !formData.customerName.trim() || !formData.registerId || !formData.amount || amountError) return
 
     try {
       await updateSale(selectedSale.id, {
@@ -171,12 +186,12 @@ export default function Sales() {
         notes: formData.notes.trim(),
       })
 
-      // If this was a rejected sale, resubmit it for approval after updating.
       if (selectedSale.status === 'rejected') {
         await updateSale(selectedSale.id, { status: 'pending' })
       }
 
       resetForm()
+      setAmountError('')
       setSelectedSale(null)
       setShowCreateModal(false)
     } catch (err) {
@@ -397,7 +412,10 @@ export default function Sales() {
               type="number"
               placeholder="0.00"
               value={formData.amount}
-              onChange={(e) => setFormData((prev) => ({ ...prev, amount: e.target.value }))}
+              onChange={handleAmountChange}
+              error={amountError}
+              min="0"
+              step="0.01"
               required
             />
             <Select
