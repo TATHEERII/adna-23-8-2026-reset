@@ -4,6 +4,7 @@ import PWAInstallPrompt from './components/PWAInstallPrompt';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/layout/Layout'
 import Login from './pages/Login'
+import ResetPassword from './pages/ResetPassword'
 import Dashboard from './pages/Dashboard'
 import Registers from './pages/Registers'
 import Purchase from './pages/Purchase'
@@ -69,6 +70,7 @@ export default function App() {
           <DataProvider>
             <Routes>
               <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login onLogin={handleLogin} />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/" element={user ? <Layout user={user} onLogout={handleLogout} /> : <Navigate to="/login" replace />}>
                 <Route path="dashboard" element={<Dashboard />} />
                 <Route path="registers" element={<Registers />} />
@@ -91,4 +93,3 @@ export default function App() {
     </BrowserRouter>
   )
 }
-

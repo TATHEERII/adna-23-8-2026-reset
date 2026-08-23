@@ -1,6 +1,6 @@
-﻿import bcrypt from 'bcryptjs';
+import bcrypt from 'bcryptjs';
 import { sign } from 'hono/jwt';
-import { verifySession as getSession } from './lib.js';
+import { verifySession as getSession, generateResetToken } from './lib.js';
 
 export async function handleAuth(request, env) {
   const url = new URL(request.url);
@@ -115,8 +115,119 @@ export async function handleAuth(request, env) {
     });
   }
 
+  if (method === 'POST' && url.pathname === '/api/auth/forgot-password') {
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      const raw = await request.text();
+      return new Response(JSON.stringify({ error: 'Invalid JSON', details: e.message, raw: raw.slice(0, 100) }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const { username } = body;
+
+    const user = await env.DB.prepare('SELECT * FROM users WHERE (username = ? OR email = ?) AND status = ?')
+      .bind(username, username, 'active')
+      .first();
+
+    if (user) {
+      const resetToken = generateResetToken();
+      const resetUrl = `${new URL(request.url).origin}/reset-password?token=${resetToken}`;
+
+      await env.SESSIONS_V2.put(`pwd-reset:${resetToken}`, JSON.stringify({
+        email: user.email,
+        createdAt: new Date().toISOString(),
+      }), { expirationTtl: 3600 });
+
+      await sendEmail(env, user.email, resetUrl);
+    }
+
+    return new Response(JSON.stringify({
+      success: true,
+      message: 'If an account exists, a password reset link has been sent.',
+    }), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (method === 'POST' && url.pathname === '/api/auth/reset-password') {
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      const raw = await request.text();
+      return new Response(JSON.stringify({ error: 'Invalid JSON', details: e.message, raw: raw.slice(0, 100) }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const { token, password } = body;
+
+    const resetData = await env.SESSIONS_V2.get(`pwd-reset:${token}`, 'json');
+    if (!resetData) {
+      return new Response(JSON.stringify({ error: 'Invalid or expired reset token' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    await env.DB.prepare('UPDATE users SET password_hash = ? WHERE email = ?')
+      .bind(passwordHash, resetData.email)
+      .run();
+
+    await env.SESSIONS_V2.delete(`pwd-reset:${token}`);
+
+    return new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
   return new Response(JSON.stringify({ error: 'Not Found' }), {
     status: 404,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });
+}
+
+async function sendEmail(env, to, resetUrl) {
+  const apiUrl = env.RESET_EMAIL_API_URL;
+  const apiKey = env.RESET_EMAIL_API_KEY;
+  const fromEmail = env.RESET_EMAIL_FROM || 'noreply@importbiz.com';
+
+  if (!apiUrl || !apiKey) {
+    console.warn('Email service not configured. Reset URL:', resetUrl);
+    return;
+  }
+
+  try {
+    await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to,
+        subject: 'Password Reset Request - ImportBiz Accounting',
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <h2 style="color: #2563eb;">Password Reset Request</h2>
+            <p>You requested to reset your password for ImportBiz Accounting.</p>
+            <p>Click the link below to reset your password. This link will expire in 1 hour.</p>
+            <a href="${resetUrl}" style="display: inline-block; padding: 12px 24px; background-color: #2563eb; color: white; text-decoration: none; border-radius: 6px; font-weight: 600;">Reset Password</a>
+            <p style="color: #6b7280; font-size: 14px; margin-top: 20px;">If you didn't request this, please ignore this email.</p>
+          </div>
+        `,
+      }),
+    });
+  } catch (err) {
+    console.error('Failed to send reset email:', err);
+  }
 }

@@ -113,6 +113,15 @@
   border: 1px solid #fecaca;
 }
 
+.login-success {
+  font-size: var(--font-sm);
+  color: var(--color-success);
+  background-color: var(--color-success-light);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius);
+  border: 1px solid #bbf7d0;
+}
+
 .login-btn {
   padding: var(--space-sm) var(--space-md);
   background-color: var(--color-primary);
@@ -150,6 +159,22 @@
   to { transform: rotate(360deg); }
 }
 
+.login-forgot-link {
+  font-size: var(--font-sm);
+  color: var(--color-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  margin-top: var(--space-xs);
+  text-align: center;
+  width: 100%;
+}
+
+.login-forgot-link:hover {
+  color: var(--color-primary-dark);
+  text-decoration: underline;
+}
 
 @media (max-width: 640px) {
   .login-card {
@@ -199,4 +224,12 @@
     padding: var(--space-xs) var(--space-sm);
   }
 
+  .login-success {
+    font-size: var(--font-xs);
+    padding: var(--space-xs) var(--space-sm);
+  }
+
+  .login-forgot-link {
+    font-size: var(--font-xs);
+  }
 }

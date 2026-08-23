@@ -1,5 +1,11 @@
-ï»¿export function generateId() {
+export function generateId() {
   return crypto.randomUUID();
+}
+
+export function generateResetToken() {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
 
 export function nowISO() {
@@ -79,7 +85,7 @@ export async function getSettings(env) {
 // Persist optional columns (e.g. `notes`, `paid_through`) that were added to
 // the schema after the initial deployment. This runs as a best-effort UPDATE
 // *after* the main INSERT/UPDATE so that writes never break if the column does
-// not exist yet on an older schema version â€” the data simply degrades to
+// not exist yet on an older schema version — the data simply degrades to
 // non-persistent until the migration (`migrate_add_notes.sql`) is applied.
 export async function setOptionalColumns(env, table, id, fields) {
   const cols = Object.keys(fields).filter((k) => fields[k] !== undefined);
@@ -89,6 +95,6 @@ export async function setOptionalColumns(env, table, id, fields) {
     const binds = cols.map((c) => (fields[c] === undefined ? null : fields[c]));
     await env.DB.prepare(`UPDATE ${table} SET ${sets.join(', ')} WHERE id = ?`).bind(...binds, id).run();
   } catch (_) {
-    // Column may not exist on this schema version â€” safe to ignore.
+    // Column may not exist on this schema version — safe to ignore.
   }
 }
