@@ -131,14 +131,14 @@ export default function ApprovalBell({ user }) {
       })
     }
 
-    return items.sort((a, b) => new Date(b.date) - new Date(a.date))
+    return items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [registers, purchases, sales, expenses, payments, user?.id])
 
   const fetchNotifications = async () => {
     try {
       const data = await getNotifications({ unread: true })
       const filtered = (data || []).filter((n) => !pendingDismissRef.current.has(n.id))
-      setNotifications(filtered)
+      setNotifications(filtered.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)))
     } catch (err) {
       console.error('Failed to fetch notifications', err)
     }
@@ -669,3 +669,4 @@ export default function ApprovalBell({ user }) {
     </div>
   )
 }
+

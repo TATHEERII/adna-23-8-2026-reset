@@ -49,31 +49,31 @@ export default function Approvals() {
   const [rejectionReason, setRejectionReason] = useState('')
 
   const pendingRegisters = useMemo(() => {
-    return registers.filter((r) => r.status === 'pending' && r.ownerId !== current.id)
+    return registers.filter((r) => r.status === 'pending' && r.ownerId !== current.id).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [registers, current.id])
 
   const pendingClosures = useMemo(() => {
-    return registers.filter((r) => r.status === 'pending_closure' && r.requestedById !== current.id)
+    return registers.filter((r) => r.status === 'pending_closure' && r.requestedById !== current.id).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [registers, current.id])
 
   const pendingReopens = useMemo(() => {
-    return registers.filter((r) => r.status === 'pending_reopen' && r.requestedById !== current.id)
+    return registers.filter((r) => r.status === 'pending_reopen' && r.requestedById !== current.id).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [registers, current.id])
 
   const pendingPurchases = useMemo(() => {
-    return purchases.filter((p) => p.status === 'pending' && p.createdById !== current.id)
+    return purchases.filter((p) => p.status === 'pending' && p.createdById !== current.id).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [purchases, current.id])
 
   const pendingSales = useMemo(() => {
-    return sales.filter((s) => s.status === 'pending' && s.createdById !== current.id)
+    return sales.filter((s) => s.status === 'pending' && s.createdById !== current.id).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [sales, current.id])
 
   const pendingExpenses = useMemo(() => {
-    return expenses.filter((e) => e.status === 'pending' && e.createdById !== current.id)
+    return expenses.filter((e) => e.status === 'pending' && e.createdById !== current.id).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [expenses, current.id])
 
   const pendingPayments = useMemo(() => {
-    return payments.filter((pm) => pm.status === 'pending' && pm.createdById !== current.id)
+    return payments.filter((pm) => pm.status === 'pending' && pm.createdById !== current.id).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [payments, current.id])
 
   const openView = (item) => {
