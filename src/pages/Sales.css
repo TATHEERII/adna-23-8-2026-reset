@@ -232,14 +232,8 @@
 }
 
 @media (max-width: 640px) {
-  .table-actions {
-    flex-direction: column;
-    gap: var(--space-xs);
-  }
-
   .table-action-btn {
-    width: 100%;
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-xs) var(--space-sm);
     font-size: var(--font-xs);
   }
 
