@@ -26,6 +26,7 @@ const statusOptions = [
   { value: 'pending', label: 'Pending Approval' },
   { value: 'active', label: 'Active' },
   { value: 'pending_closure', label: 'Pending Closure' },
+  { value: 'pending_reopen', label: 'Pending Reopen' },
   { value: 'closed', label: 'Closed' },
   { value: 'rejected', label: 'Rejected' },
 ]
@@ -37,6 +38,8 @@ const statusVariant = (status) => {
     case 'pending':
       return 'warning'
     case 'pending_closure':
+      return 'warning'
+    case 'pending_reopen':
       return 'warning'
     case 'closed':
       return 'default'
@@ -57,16 +60,18 @@ export default function Registers() {
     return `${currencySymbol}${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   }
 
-  const { registers, createRegister, updateRegister, approveItem, rejectItem, requestClosure, approveClosure, rejectClosure } = useData()
+  const { registers, createRegister, updateRegister, approveItem, rejectItem, requestClosure, approveClosure, rejectClosure, requestReopen, approveReopen, rejectReopen } = useData()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showViewModal, setShowViewModal] = useState(false)
   const [showRejectModal, setShowRejectModal] = useState(false)
   const [showClosureModal, setShowClosureModal] = useState(false)
+  const [showReopenModal, setShowReopenModal] = useState(false)
   const [selectedRegister, setSelectedRegister] = useState(null)
   const [rejectionReason, setRejectionReason] = useState('')
   const [closureReason, setClosureReason] = useState('')
+  const [reopenReason, setReopenReason] = useState('')
 
   const [formData, setFormData] = useState({
     name: '',
@@ -223,10 +228,56 @@ export default function Registers() {
     }
   }
 
+  const handleRequestReopen = async (e) => {
+    e.preventDefault()
+    if (!selectedRegister || !reopenReason.trim()) return
+
+    try {
+      await requestReopen(selectedRegister.id, reopenReason.trim())
+      setReopenReason('')
+      setShowReopenModal(false)
+      setShowViewModal(false)
+      setSelectedRegister(null)
+    } catch (err) {
+      alert(err.message || 'Failed to request reopen')
+    }
+  }
+
+  const handleApproveReopen = async (registerId) => {
+    try {
+      await approveReopen(registerId)
+      setShowViewModal(false)
+      setSelectedRegister(null)
+    } catch (err) {
+      alert(err.message || 'Failed to approve reopen')
+    }
+  }
+
+  const handleRejectReopen = async (e) => {
+    e.preventDefault()
+    if (!selectedRegister || !rejectionReason.trim()) return
+
+    try {
+      await rejectReopen(selectedRegister.id, rejectionReason.trim())
+      setRejectionReason('')
+      setShowRejectModal(false)
+      setShowViewModal(false)
+      setSelectedRegister(null)
+    } catch (err) {
+      alert(err.message || 'Failed to reject reopen')
+    }
+  }
+
   const openClosureRequest = (register) => {
     setSelectedRegister(register)
     setClosureReason('')
     setShowClosureModal(true)
+  }
+
+  const openReopenRequest = (register) => {
+    setSelectedRegister(register)
+    setReopenReason('')
+    setShowReopenModal(true)
   }
 
   const openView = (register) => {
@@ -254,13 +305,25 @@ export default function Registers() {
 
   const canApproveClosure = (register) => {
     if (register.status !== 'pending_closure') return false
-    if (register.ownerId === current.id) return false
+    if (register.requestedById && register.requestedById === current.id) return false
     return true
   }
 
   const canRejectClosure = (register) => {
     if (register.status !== 'pending_closure') return false
-    if (register.ownerId === current.id) return false
+    if (register.requestedById && register.requestedById === current.id) return false
+    return true
+  }
+
+  const canApproveReopen = (register) => {
+    if (register.status !== 'pending_reopen') return false
+    if (register.requestedById && register.requestedById === current.id) return false
+    return true
+  }
+
+  const canRejectReopen = (register) => {
+    if (register.status !== 'pending_reopen') return false
+    if (register.requestedById && register.requestedById === current.id) return false
     return true
   }
 
@@ -325,10 +388,18 @@ export default function Registers() {
           )
         }
 
-        if (row.status === 'active' && isOwner(row)) {
+        if (row.status === 'active') {
           actions.push(
             <button key="close" className="table-action-btn table-action-btn-danger" onClick={() => openClosureRequest(row)} title="Request Closure">
-              Close Register
+              Request Closure
+            </button>
+          )
+        }
+
+        if (row.status === 'closed') {
+          actions.push(
+            <button key="reopen" className="table-action-btn table-action-btn-primary" onClick={() => openReopenRequest(row)} title="Request Reopen">
+              Request Reopen
             </button>
           )
         }
@@ -342,6 +413,12 @@ export default function Registers() {
         if (row.status === 'pending_closure') {
           actions.push(
             <span key="closure-pending" className="table-action-readonly">Closure Pending</span>
+          )
+        }
+
+        if (row.status === 'pending_reopen') {
+          actions.push(
+            <span key="reopen-pending" className="table-action-readonly">Reopen Pending</span>
           )
         }
 
@@ -452,6 +529,12 @@ export default function Registers() {
               <span className="view-label">Status</span>
               <span className="view-value"><Badge variant={statusVariant(selectedRegister.status)}>{selectedRegister.status}</Badge></span>
             </div>
+            {(selectedRegister.status === 'pending_closure' || selectedRegister.status === 'pending_reopen') && selectedRegister.requestedBy && (
+              <div className="view-row">
+                <span className="view-label">Requested By</span>
+                <span className="view-value">{selectedRegister.requestedBy}</span>
+              </div>
+            )}
             {selectedRegister.status === 'closed' && selectedRegister.closedAt && (
               <div className="view-row">
                 <span className="view-label">Closed Date</span>
@@ -481,6 +564,12 @@ export default function Registers() {
               )}
               {canRejectClosure(selectedRegister) && (
                 <Button variant="danger" onClick={() => { setShowViewModal(false); setShowRejectModal(true); }}>Reject Closure</Button>
+              )}
+              {canApproveReopen(selectedRegister) && (
+                <Button onClick={() => handleApproveReopen(selectedRegister.id)}>Approve Reopen</Button>
+              )}
+              {canRejectReopen(selectedRegister) && (
+                <Button variant="danger" onClick={() => { setShowViewModal(false); setShowRejectModal(true); }}>Reject Reopen</Button>
               )}
             </div>
           </div>
@@ -522,6 +611,27 @@ export default function Registers() {
             <div className="modal-form-actions">
               <Button type="button" variant="secondary" onClick={() => { setShowClosureModal(false); setClosureReason(''); setSelectedRegister(null); }}>Cancel</Button>
               <Button type="submit" variant="danger">Request Closure</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal open={showReopenModal} onClose={() => { setShowReopenModal(false); setReopenReason(''); setSelectedRegister(null); }} title="Request Register Reopen">
+        {selectedRegister && (
+          <form onSubmit={handleRequestReopen}>
+            <div className="closure-warning">
+              <p><strong>Note:</strong> Reopening this register will restore it to active status, allowing new transactions (Purchase, Sale, Payment, Expense) again.</p>
+              <p>Register: <strong>{selectedRegister.name}</strong></p>
+            </div>
+            <Input
+              label="Reason for Reopen"
+              placeholder="Enter reason for reopen (optional)"
+              value={reopenReason}
+              onChange={(e) => setReopenReason(e.target.value)}
+            />
+            <div className="modal-form-actions">
+              <Button type="button" variant="secondary" onClick={() => { setShowReopenModal(false); setReopenReason(''); setSelectedRegister(null); }}>Cancel</Button>
+              <Button type="submit" variant="primary">Request Reopen</Button>
             </div>
           </form>
         )}

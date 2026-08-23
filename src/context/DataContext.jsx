@@ -9,6 +9,9 @@ import {
   requestRegisterClosure as svcRequestClosure,
   approveRegisterClosure as svcApproveClosure,
   rejectRegisterClosure as svcRejectClosure,
+  requestRegisterReopen as svcRequestReopen,
+  approveRegisterReopen as svcApproveReopen,
+  rejectRegisterReopen as svcRejectReopen,
 } from '../services/registers'
 import {
   getPurchases,
@@ -252,6 +255,36 @@ export function DataProvider({ children }) {
     []
   )
 
+  const requestReopen = useCallback(
+    async (id, reason) => {
+      const res = await svcRequestReopen(id, reason)
+      replaceIn(setRegisters, dbToRegister(res, userMapRef.current))
+      broadcastRefresh()
+      return res
+    },
+    []
+  )
+
+  const approveReopen = useCallback(
+    async (id) => {
+      const res = await svcApproveReopen(id)
+      replaceIn(setRegisters, dbToRegister(res, userMapRef.current))
+      broadcastRefresh()
+      return res
+    },
+    []
+  )
+
+  const rejectReopen = useCallback(
+    async (id, rejection_reason) => {
+      const res = await svcRejectReopen(id, rejection_reason)
+      replaceIn(setRegisters, dbToRegister(res, userMapRef.current))
+      broadcastRefresh()
+      return res
+    },
+    []
+  )
+
   // --- Purchases -----------------------------------------------------
   const createPurchase = useCallback(
     async (data) => {
@@ -410,6 +443,9 @@ export function DataProvider({ children }) {
         requestClosure,
         approveClosure,
         rejectClosure,
+        requestReopen,
+        approveReopen,
+        rejectReopen,
       }}
     >
       {children}

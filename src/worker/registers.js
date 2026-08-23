@@ -127,14 +127,22 @@ export async function handleRegisters(request, env) {
       newStatus: 'pending_closure',
     })
 
-    // Notify the register owner that a closure was requested.
-    await createNotification(env, {
-      userId: register.owner_id,
-      type: 'closure_register',
-      reference: id,
-      message: `${requesterName} requested closure of register ${register.name}`,
-      read: 0,
-    })
+    // Notify every authorized user EXCEPT the requester that a closure was
+    // requested. The requester must never receive their own request notice,
+    // even when the requester happens to be the register owner.
+    const closureRecipients = await env.DB.prepare('SELECT id FROM users').all()
+    if (closureRecipients.results) {
+      for (const u of closureRecipients.results) {
+        if (u.id === user.id) continue
+        await createNotification(env, {
+          userId: u.id,
+          type: 'closure_register',
+          reference: id,
+          message: `${requesterName} requested closure of register ${register.name}`,
+          read: 0,
+        })
+      }
+    }
 
     const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
     return new Response(JSON.stringify(updated), {
@@ -161,23 +169,34 @@ export async function handleRegisters(request, env) {
       })
     }
 
-    if (register.owner_id === user.id) {
+    // The user who requested the closure cannot also approve it.
+    const requesterId = register.requested_by || register.owner_id
+    if (requesterId === user.id) {
       return new Response(JSON.stringify({ error: 'Cannot approve your own closure request' }), {
         status: 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
+    const approverName = user.name || user.username
     const now = nowISO()
     await env.DB.prepare(
       `UPDATE registers SET status = 'closed', rejection_reason = '', updated_at = ? WHERE id = ?`
     ).bind(now, id).run()
 
-    // Best-effort: set closed_at if the column exists on this schema version.
+    // Best-effort: set closed_at and clear requested_by if the columns exist
+    // on this schema version.
     try {
       await env.DB.prepare(
         `UPDATE registers SET closed_at = ? WHERE id = ?`
       ).bind(now, id).run()
+    } catch {
+      // Column may not exist yet until migration is applied — safe to ignore.
+    }
+    try {
+      await env.DB.prepare(
+        `UPDATE registers SET requested_by = NULL WHERE id = ?`
+      ).bind(id).run()
     } catch {
       // Column may not exist yet until migration is applied — safe to ignore.
     }
@@ -187,16 +206,16 @@ export async function handleRegisters(request, env) {
       action: 'approve',
       module: 'RegisterClosure',
       reference: id,
-      description: `Approved closure of register ${register.name}`,
+      description: `${approverName} approved closure of register ${register.name}`,
       oldStatus: 'pending_closure',
       newStatus: 'closed',
     })
 
     await createNotification(env, {
-      userId: register.owner_id,
+      userId: requesterId,
       type: 'closure_register',
       reference: id,
-      message: `Your register ${register.name} has been closed`,
+      message: `${approverName} approved closure of register ${register.name}`,
       read: 0,
     })
 
@@ -227,33 +246,245 @@ export async function handleRegisters(request, env) {
       })
     }
 
-    if (register.owner_id === user.id) {
+    const requesterId = register.requested_by || register.owner_id
+    if (requesterId === user.id) {
       return new Response(JSON.stringify({ error: 'Cannot reject your own closure request' }), {
         status: 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
+    const approverName = user.name || user.username
     const now = nowISO()
     await env.DB.prepare(
       `UPDATE registers SET status = 'active', rejection_reason = ?, updated_at = ? WHERE id = ?`
     ).bind(reason, now, id).run()
+
+    try {
+      await env.DB.prepare(
+        `UPDATE registers SET requested_by = NULL WHERE id = ?`
+      ).bind(id).run()
+    } catch {
+      // Column may not exist yet until migration is applied — safe to ignore.
+    }
 
     await createAuditLog(env, {
       user: user.username,
       action: 'reject',
       module: 'RegisterClosure',
       reference: id,
-      description: `Rejected closure of register ${register.name}`,
+      description: `${approverName} rejected closure of register ${register.name}${reason ? ': ' + reason : ''}`,
       oldStatus: 'pending_closure',
       newStatus: 'active',
     })
 
     await createNotification(env, {
-      userId: register.owner_id,
+      userId: requesterId,
       type: 'closure_register',
       reference: id,
-      message: `Your register closure request for ${register.name} was rejected`,
+      message: `${approverName} rejected the closure request for ${register.name}${reason ? ': ' + reason : ''}`,
+      read: 0,
+    })
+
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    return new Response(JSON.stringify(updated), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+
+  // --- Reopen request (closed -> pending_reopen) -------------------------
+  if (method === 'POST' && url.pathname.endsWith('/request-reopen')) {
+    const id = url.pathname.split('/')[3]
+    const body = await request.json().catch(() => ({}))
+    const reason = body.reason || ''
+
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    if (!register) {
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (register.status !== 'closed') {
+      return new Response(JSON.stringify({ error: 'Only closed registers can be reopened' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const requesterName = user.name || user.username
+    const now = nowISO()
+    await env.DB.prepare(
+      `UPDATE registers SET status = 'pending_reopen', updated_at = ? WHERE id = ?`
+    ).bind(now, id).run()
+
+    try {
+      await env.DB.prepare(
+        `UPDATE registers SET requested_by = ? WHERE id = ?`
+      ).bind(user.id, id).run()
+    } catch { /* column may not exist until migration is applied */ }
+
+    await createAuditLog(env, {
+      user: user.username,
+      action: 'submit',
+      module: 'RegisterReopen',
+      reference: id,
+      description: `${requesterName} requested to reopen register ${register.name}${reason ? ': ' + reason : ''}`,
+      oldStatus: 'closed',
+      newStatus: 'pending_reopen',
+    })
+
+    // Notify every authorized user EXCEPT the requester that a reopen was
+    // requested. The requester must never receive their own request notice,
+    // even when the requester happens to be the register owner.
+    const reopenRecipients = await env.DB.prepare('SELECT id FROM users').all()
+    if (reopenRecipients.results) {
+      for (const u of reopenRecipients.results) {
+        if (u.id === user.id) continue
+        await createNotification(env, {
+          userId: u.id,
+          type: 'reopen_register',
+          reference: id,
+          message: `${requesterName} requested to reopen register ${register.name}`,
+          read: 0,
+        })
+      }
+    }
+
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    return new Response(JSON.stringify(updated), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+
+  // --- Approve reopen (pending_reopen -> active) ------------------------
+  if (method === 'POST' && url.pathname.endsWith('/approve-reopen')) {
+    const id = url.pathname.split('/')[3]
+
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    if (!register) {
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (register.status !== 'pending_reopen') {
+      return new Response(JSON.stringify({ error: 'Register is not pending reopen' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const requesterId = register.requested_by || register.owner_id
+    if (requesterId === user.id) {
+      return new Response(JSON.stringify({ error: 'Cannot approve your own reopen request' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const approverName = user.name || user.username
+    const now = nowISO()
+    await env.DB.prepare(
+      `UPDATE registers SET status = 'active', rejection_reason = '', updated_at = ? WHERE id = ?`
+    ).bind(now, id).run()
+
+    try {
+      await env.DB.prepare(
+        `UPDATE registers SET requested_by = NULL WHERE id = ?`
+      ).bind(id).run()
+    } catch { /* ignore */ }
+    try {
+      await env.DB.prepare(
+        `UPDATE registers SET closed_at = NULL WHERE id = ?`
+      ).bind(id).run()
+    } catch { /* ignore */ }
+
+    await createAuditLog(env, {
+      user: user.username,
+      action: 'approve',
+      module: 'RegisterReopen',
+      reference: id,
+      description: `${approverName} approved reopening of register ${register.name}`,
+      oldStatus: 'pending_reopen',
+      newStatus: 'active',
+    })
+
+    await createNotification(env, {
+      userId: requesterId,
+      type: 'reopen_register',
+      reference: id,
+      message: `${approverName} approved reopening of register ${register.name}`,
+      read: 0,
+    })
+
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    return new Response(JSON.stringify(updated), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+
+  // --- Reject reopen (pending_reopen -> closed) -------------------------
+  if (method === 'POST' && url.pathname.endsWith('/reject-reopen')) {
+    const id = url.pathname.split('/')[3]
+    const body = await request.json().catch(() => ({}))
+    const reason = body.rejection_reason || body.reason || ''
+
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    if (!register) {
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (register.status !== 'pending_reopen') {
+      return new Response(JSON.stringify({ error: 'Register is not pending reopen' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const requesterId = register.requested_by || register.owner_id
+    if (requesterId === user.id) {
+      return new Response(JSON.stringify({ error: 'Cannot reject your own reopen request' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const approverName = user.name || user.username
+    const now = nowISO()
+    await env.DB.prepare(
+      `UPDATE registers SET status = 'closed', rejection_reason = ?, updated_at = ? WHERE id = ?`
+    ).bind(reason, now, id).run()
+
+    try {
+      await env.DB.prepare(
+        `UPDATE registers SET requested_by = NULL WHERE id = ?`
+      ).bind(id).run()
+    } catch { /* ignore */ }
+
+    await createAuditLog(env, {
+      user: user.username,
+      action: 'reject',
+      module: 'RegisterReopen',
+      reference: id,
+      description: `${approverName} rejected reopen request for register ${register.name}${reason ? ': ' + reason : ''}`,
+      oldStatus: 'pending_reopen',
+      newStatus: 'closed',
+    })
+
+    await createNotification(env, {
+      userId: requesterId,
+      type: 'reopen_register',
+      reference: id,
+      message: `${approverName} rejected the reopen request for ${register.name}${reason ? ': ' + reason : ''}`,
       read: 0,
     })
 

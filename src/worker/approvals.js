@@ -45,6 +45,16 @@ export async function handleApprovals(request, env) {
       }
     }
 
+    const reopens = await env.DB.prepare(
+      "SELECT id, name, status, owner_id, created_at, 'reopen' as type, 'Reopen' as label FROM registers WHERE status = 'pending_reopen'"
+    ).all()
+    if (reopens.results) {
+      for (const r of reopens.results) {
+        const owner = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(r.owner_id).first()
+        results.push({ ...r, owner_name: owner ? owner.username : 'Unknown', entity_type: 'reopen' })
+      }
+    }
+
     const purchases = await env.DB.prepare(
       "SELECT id, purchase_number, status, created_by, created_at, 'purchase' as type, 'Purchase' as label FROM purchases WHERE status = 'pending'"
     ).all();

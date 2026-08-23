@@ -36,7 +36,7 @@ export default function Approvals() {
     return `${currencySymbol}${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   }
 
-  const { registers, purchases, sales, expenses, payments, approveItem, rejectItem, approveClosure, rejectClosure } = useData()
+  const { registers, purchases, sales, expenses, payments, approveItem, rejectItem, approveClosure, rejectClosure, approveReopen, rejectReopen } = useData()
 
   const current = useAuth()
 
@@ -51,7 +51,11 @@ export default function Approvals() {
   }, [registers, current.id])
 
   const pendingClosures = useMemo(() => {
-    return registers.filter((r) => r.status === 'pending_closure' && r.ownerId !== current.id)
+    return registers.filter((r) => r.status === 'pending_closure' && r.requestedById !== current.id)
+  }, [registers, current.id])
+
+  const pendingReopens = useMemo(() => {
+    return registers.filter((r) => r.status === 'pending_reopen' && r.requestedById !== current.id)
   }, [registers, current.id])
 
   const pendingPurchases = useMemo(() => {
@@ -87,6 +91,8 @@ export default function Approvals() {
     try {
       if (item.type === 'closure') {
         await approveClosure(item.id)
+      } else if (item.type === 'reopen') {
+        await approveReopen(item.id)
       } else {
         await approveItem(item.type, item.id)
       }
@@ -104,6 +110,8 @@ export default function Approvals() {
     try {
       if (item.type === 'closure') {
         await rejectClosure(item.id, rejectionReason.trim())
+      } else if (item.type === 'reopen') {
+        await rejectReopen(item.id, rejectionReason.trim())
       } else {
         await rejectItem(item.type, item.id, rejectionReason.trim())
       }
@@ -120,6 +128,7 @@ export default function Approvals() {
     switch (item.type) {
       case 'register':
       case 'closure':
+      case 'reopen':
         return `REG-${item.id.replace('r', '').padStart(5, '0')}`
       case 'purchase':
         return item.purchaseNumber || '-'
@@ -153,6 +162,8 @@ export default function Approvals() {
     switch (item.type) {
       case 'register':
         return item.description || item.name
+      case 'reopen':
+        return item.description || item.name
       case 'purchase':
         return item.description || item.supplierName
       case 'sale':
@@ -184,6 +195,7 @@ export default function Approvals() {
   const tabs = [
     { key: 'registers', label: 'Registers', count: pendingRegisters.length },
     { key: 'closures', label: 'Closures', count: pendingClosures.length },
+    { key: 'reopens', label: 'Reopens', count: pendingReopens.length },
     { key: 'purchases', label: 'Purchases', count: pendingPurchases.length },
     { key: 'sales', label: 'Sales', count: pendingSales.length },
     { key: 'expenses', label: 'Expenses', count: pendingExpenses.length },
@@ -202,6 +214,8 @@ export default function Approvals() {
         return pendingRegisters.map((r) => ({ ...r, type: 'register' }))
       case 'closures':
         return pendingClosures.map((r) => ({ ...r, type: 'closure' }))
+      case 'reopens':
+        return pendingReopens.map((r) => ({ ...r, type: 'reopen' }))
       case 'purchases':
         return pendingPurchases.map((p) => ({ ...p, type: 'purchase' }))
       case 'sales':
@@ -220,7 +234,7 @@ export default function Approvals() {
   const columns = [
     { key: 'reference', label: 'Reference', render: (_, row) => <span className="approval-ref">{getReferenceNumber(row)}</span> },
     { key: 'register', label: 'Register', render: (_, row) => getRegisterName(row) },
-    { key: 'createdBy', label: 'Created By' },
+    { key: 'createdBy', label: 'Created By', render: (val, row) => (row.type === 'closure' || row.type === 'reopen' ? (row.requestedBy || val) : val) },
     { key: 'date', label: 'Date', render: (val) => formatDate(val) },
     { key: 'type', label: 'Type', render: (val) => <Badge variant={getTransactionVariant(val)}>{getTransactionTypeLabel(val)}</Badge> },
     {
@@ -262,6 +276,8 @@ export default function Approvals() {
         return 'Register'
       case 'closure':
         return 'Closure'
+      case 'reopen':
+        return 'Reopen'
       case 'purchase':
         return 'Purchase'
       case 'sale':
@@ -281,6 +297,8 @@ export default function Approvals() {
         return 'info'
       case 'closure':
         return 'danger'
+      case 'reopen':
+        return 'warning'
       case 'purchase':
         return 'danger'
       case 'sale':
@@ -366,6 +384,12 @@ export default function Approvals() {
               <div className="view-row">
                 <span className="view-label">Closed Date</span>
                 <span className="view-value">{new Date(selectedItem.closedAt).toLocaleString()}</span>
+              </div>
+            )}
+            {(selectedItem.type === 'closure' || selectedItem.type === 'reopen') && selectedItem.requestedBy && (
+              <div className="view-row">
+                <span className="view-label">Requested By</span>
+                <span className="view-value">{selectedItem.requestedBy}</span>
               </div>
             )}
             <div className="modal-form-actions">

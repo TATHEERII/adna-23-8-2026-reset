@@ -15,6 +15,7 @@ const typeIcons = {
   expense: '🧾',
   payment: '💳',
   closure: '🔒',
+  reopen: '🔓',
 }
 
 const typeLabels = {
@@ -24,6 +25,7 @@ const typeLabels = {
   expense: 'Expense',
   payment: 'Payment',
   closure: 'Closure',
+  reopen: 'Reopen',
 }
 
 const formatDate = (dateStr) => {
@@ -36,6 +38,7 @@ const getReferenceNumber = (item) => {
   switch (item.type) {
     case 'register':
     case 'closure':
+    case 'reopen':
       return `REG-${item.id.replace('r', '').padStart(5, '0')}`
     case 'purchase':
       return item.purchaseNumber || '-'
@@ -81,7 +84,7 @@ export default function ApprovalBell({ user }) {
   const [selectedNotification, setSelectedNotification] = useState(null)
   const [showNotifDetailModal, setShowNotifDetailModal] = useState(false)
 
-  const { registers, purchases, sales, expenses, payments, approveItem, rejectItem, approveClosure, rejectClosure, refreshData } = useData()
+  const { registers, purchases, sales, expenses, payments, approveItem, rejectItem, approveClosure, rejectClosure, approveReopen, rejectReopen, refreshData } = useData()
   const notifTimerRef = useRef(null)
   const broadcastRef = useRef(null)
   const pendingDismissRef = useRef(new Set())
@@ -97,8 +100,13 @@ export default function ApprovalBell({ user }) {
         }
       })
       registers.forEach((r) => {
-        if (r.status === 'pending_closure' && r.ownerId !== currentId) {
+        if (r.status === 'pending_closure' && r.requestedById !== currentId) {
           items.push({ ...r, type: 'closure' })
+        }
+      })
+      registers.forEach((r) => {
+        if (r.status === 'pending_reopen' && r.requestedById !== currentId) {
+          items.push({ ...r, type: 'reopen' })
         }
       })
       purchases.forEach((p) => {
@@ -313,6 +321,8 @@ export default function ApprovalBell({ user }) {
     try {
       if (item.type === 'closure') {
         await approveClosure(item.id)
+      } else if (item.type === 'reopen') {
+        await approveReopen(item.id)
       } else {
         await approveItem(item.type, item.id)
       }
@@ -332,6 +342,8 @@ export default function ApprovalBell({ user }) {
     try {
       if (item.type === 'closure') {
         await rejectClosure(item.id, rejectionReason.trim())
+      } else if (item.type === 'reopen') {
+        await rejectReopen(item.id, rejectionReason.trim())
       } else {
         await rejectItem(item.type, item.id, rejectionReason.trim())
       }
@@ -365,6 +377,7 @@ export default function ApprovalBell({ user }) {
     switch (item.type) {
       case 'register':
       case 'closure':
+      case 'reopen':
         return item.description || item.name
       case 'purchase':
         return item.description || item.supplierName
@@ -382,6 +395,7 @@ export default function ApprovalBell({ user }) {
   const getRegisterName = (item) => {
     switch (item.type) {
       case 'register':
+      case 'reopen':
         return '-'
       case 'purchase':
       case 'sale':

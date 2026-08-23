@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS registers (
   owner_id TEXT NOT NULL,
   rejection_reason TEXT,
   closed_at TEXT,
+  requested_by TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (owner_id) REFERENCES users(id)
@@ -197,7 +198,8 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_date ON audit_logs(date);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_sync_queue_timestamp ON sync_queue(timestamp);
 
--- Migrations: add columns that were introduced after initial deployment.
--- These are safe to run multiple times on newer schema versions.
-ALTER TABLE registers ADD COLUMN closed_at TEXT;
-ALTER TABLE registers ADD COLUMN requested_by TEXT;
+-- Note: optional columns (closed_at, requested_by) are defined directly in the
+-- CREATE TABLE above so this file is safe to re-run on an existing database
+-- (D1's ALTER TABLE ... ADD COLUMN has no IF NOT EXISTS, so a trailing ALTER
+-- would error on databases where the column already exists and abort the rest
+-- of the script). Apply additional optional columns via the migrations folder.

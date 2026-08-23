@@ -24,6 +24,18 @@ export async function requestRegisterClosure(id, reason = '') {
   return api.post(`/api/registers/${id}/request-closure`, { reason })
 }
 
+export async function requestRegisterReopen(id, reason = '') {
+  return api.post(`/api/registers/${id}/request-reopen`, { reason })
+}
+
+export async function approveRegisterReopen(id) {
+  return api.post(`/api/registers/${id}/approve-reopen`)
+}
+
+export async function rejectRegisterReopen(id, rejection_reason) {
+  return api.post(`/api/registers/${id}/reject-reopen`, { rejection_reason })
+}
+
 export async function approveRegisterClosure(id) {
   return api.post(`/api/registers/${id}/approve-closure`)
 }
