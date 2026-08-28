@@ -8,8 +8,38 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT DEFAULT 'user',
   status TEXT DEFAULT 'active',
   permissions JSON DEFAULT '{}',
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))
+);
+
+-- Tenants table
+CREATE TABLE IF NOT EXISTS tenants (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  join_code TEXT UNIQUE NOT NULL,
+  status TEXT DEFAULT 'pending',
+  created_by TEXT NOT NULL,
+  approved_by TEXT,
+  approved_at TEXT,
+  rejection_reason TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  FOREIGN KEY (approved_by) REFERENCES users(id)
+);
+
+-- Join codes table (one-time codes for inviting users to a tenant)
+CREATE TABLE IF NOT EXISTS join_codes (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  code TEXT UNIQUE NOT NULL,
+  used_by TEXT,
+  used_at TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  expires_at TEXT,
+  FOREIGN KEY (used_by) REFERENCES users(id)
 );
 
 -- Registers table
@@ -24,6 +54,7 @@ CREATE TABLE IF NOT EXISTS registers (
   rejection_reason TEXT,
   closed_at TEXT,
   requested_by TEXT,
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (owner_id) REFERENCES users(id)
@@ -42,6 +73,7 @@ CREATE TABLE IF NOT EXISTS purchases (
   created_by TEXT NOT NULL,
   rejection_reason TEXT,
   notes TEXT,
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (register_id) REFERENCES registers(id),
@@ -62,6 +94,7 @@ CREATE TABLE IF NOT EXISTS sales (
   created_by TEXT NOT NULL,
   rejection_reason TEXT,
   notes TEXT,
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (register_id) REFERENCES registers(id),
@@ -82,6 +115,7 @@ CREATE TABLE IF NOT EXISTS expenses (
   rejection_reason TEXT,
   notes TEXT,
   paid_through TEXT,
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (register_id) REFERENCES registers(id),
@@ -104,6 +138,7 @@ CREATE TABLE IF NOT EXISTS payments (
   created_by TEXT NOT NULL,
   rejection_reason TEXT,
   notes TEXT,
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (register_id) REFERENCES registers(id),
@@ -123,12 +158,14 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   description TEXT,
   old_status TEXT,
   new_status TEXT,
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now'))
 );
 
 -- Settings table
 CREATE TABLE IF NOT EXISTS settings (
   id INTEGER PRIMARY KEY DEFAULT 1,
+  tenant_id TEXT UNIQUE NOT NULL,
   business_name TEXT DEFAULT 'Import Business',
   phone TEXT,
   email TEXT,
@@ -155,6 +192,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   reference TEXT,
   message TEXT NOT NULL,
   read INTEGER DEFAULT 0,
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
@@ -169,6 +207,7 @@ CREATE TABLE IF NOT EXISTS sync_queue (
   timestamp TEXT NOT NULL,
   retries INTEGER DEFAULT 0,
   last_error TEXT,
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -180,6 +219,7 @@ CREATE TABLE IF NOT EXISTS sync_conflicts (
   local_data JSON NOT NULL,
   server_data JSON NOT NULL,
   resolved INTEGER DEFAULT 0,
+  tenant_id TEXT,
   created_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -198,8 +238,21 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_date ON audit_logs(date);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_sync_queue_timestamp ON sync_queue(timestamp);
 
--- Note: optional columns (closed_at, requested_by) are defined directly in the
--- CREATE TABLE above so this file is safe to re-run on an existing database
--- (D1's ALTER TABLE ... ADD COLUMN has no IF NOT EXISTS, so a trailing ALTER
--- would error on databases where the column already exists and abort the rest
--- of the script). Apply additional optional columns via the migrations folder.
+-- Tenant indexes
+CREATE INDEX IF NOT EXISTS idx_tenants_status ON tenants(status);
+CREATE INDEX IF NOT EXISTS idx_tenants_join_code ON tenants(join_code);
+CREATE INDEX IF NOT EXISTS idx_users_tenant_id ON users(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_registers_tenant_id ON registers(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_purchases_tenant_id ON purchases(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_sales_tenant_id ON sales(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_expenses_tenant_id ON expenses(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_payments_tenant_id ON payments(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_id ON audit_logs(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_tenant_id ON notifications(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_sync_queue_tenant_id ON sync_queue(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_sync_conflicts_tenant_id ON sync_conflicts(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_settings_tenant_id ON settings(tenant_id);
+
+-- Join code indexes
+CREATE INDEX IF NOT EXISTS idx_join_codes_tenant ON join_codes(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_join_codes_code ON join_codes(code);

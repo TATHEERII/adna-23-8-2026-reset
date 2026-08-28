@@ -1,4 +1,4 @@
-﻿import { verifySession, generateId, nowISO, createAuditLog, createNotification } from './lib.js';
+﻿import { verifySession, generateId, nowISO, createAuditLog, createNotification, enforceTenantStatus } from './lib.js';
 
 export async function handleRegisters(request, env) {
   const url = new URL(request.url);
@@ -22,12 +22,15 @@ export async function handleRegisters(request, env) {
     });
   }
 
+  const tenantBlock = await enforceTenantStatus(request, env, user);
+  if (tenantBlock) return tenantBlock;
+
   if (method === 'GET' && url.pathname === '/api/registers') {
     const status = url.searchParams.get('status');
     const ownerId = url.searchParams.get('owner_id');
 
-    let query = 'SELECT * FROM registers WHERE 1=1';
-    const params = [];
+    let query = 'SELECT * FROM registers WHERE 1=1 AND tenant_id = ?';
+    const params = [user.tenant_id];
 
     if (status) { query += ' AND status = ?'; params.push(status); }
     if (ownerId) { query += ' AND owner_id = ?'; params.push(ownerId); }
@@ -44,7 +47,7 @@ export async function handleRegisters(request, env) {
 
   if (method === 'GET' && url.pathname.startsWith('/api/registers/')) {
     const id = url.pathname.split('/')[3];
-    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first();
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     if (!register) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -63,9 +66,9 @@ export async function handleRegisters(request, env) {
     const now = nowISO();
 
     await env.DB.prepare(
-      `INSERT INTO registers (id, name, type, opening_balance, description, status, owner_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(id, body.name, body.type || 'General', body.opening_balance || 0, body.description || null, body.status || 'draft', user.id, now, now).run();
+      `INSERT INTO registers (id, name, type, opening_balance, description, status, owner_id, tenant_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(id, body.name, body.type || 'General', body.opening_balance || 0, body.description || null, body.status || 'draft', user.id, user.tenant_id, now, now).run();
 
     await createAuditLog(env, {
       user: user.username,
@@ -75,7 +78,7 @@ export async function handleRegisters(request, env) {
       description: `Created register ${body.name}`,
     });
 
-    const newRegister = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first();
+    const newRegister = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     return new Response(JSON.stringify(newRegister), {
       status: 201,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -87,7 +90,7 @@ export async function handleRegisters(request, env) {
     const body = await request.json().catch(() => ({}))
     const reason = body.reason || ''
 
-    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     if (!register) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -105,16 +108,13 @@ export async function handleRegisters(request, env) {
     const requesterName = user.name || user.username
     const now = nowISO()
     await env.DB.prepare(
-      `UPDATE registers SET status = 'pending_closure', updated_at = ? WHERE id = ?`
-    ).bind(now, id).run()
+      `UPDATE registers SET status = 'pending_closure', updated_at = ? WHERE id = ? AND tenant_id = ?`
+    ).bind(now, id, user.tenant_id).run()
 
-    // Best-effort: remember who requested the closure so they (and not the
-    // approver) are notified of the outcome. Skipped silently if the
-    // `requested_by` column has not been migrated yet.
     try {
       await env.DB.prepare(
-        `UPDATE registers SET requested_by = ? WHERE id = ?`
-      ).bind(user.id, id).run()
+        `UPDATE registers SET requested_by = ? WHERE id = ? AND tenant_id = ?`
+      ).bind(user.id, id, user.tenant_id).run()
     } catch { /* column may not exist until migration is applied */ }
 
     await createAuditLog(env, {
@@ -127,10 +127,7 @@ export async function handleRegisters(request, env) {
       newStatus: 'pending_closure',
     })
 
-    // Notify every authorized user EXCEPT the requester that a closure was
-    // requested. The requester must never receive their own request notice,
-    // even when the requester happens to be the register owner.
-    const closureRecipients = await env.DB.prepare('SELECT id FROM users').all()
+    const closureRecipients = await env.DB.prepare('SELECT id FROM users WHERE tenant_id = ?').bind(user.tenant_id).all()
     if (closureRecipients.results) {
       for (const u of closureRecipients.results) {
         if (u.id === user.id) continue
@@ -144,7 +141,7 @@ export async function handleRegisters(request, env) {
       }
     }
 
-    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     return new Response(JSON.stringify(updated), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -154,7 +151,7 @@ export async function handleRegisters(request, env) {
   if (method === 'POST' && url.pathname.endsWith('/approve-closure')) {
     const id = url.pathname.split('/')[3]
 
-    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     if (!register) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -169,7 +166,6 @@ export async function handleRegisters(request, env) {
       })
     }
 
-    // The user who requested the closure cannot also approve it.
     const requesterId = register.requested_by || register.owner_id
     if (requesterId === user.id) {
       return new Response(JSON.stringify({ error: 'Cannot approve your own closure request' }), {
@@ -181,22 +177,20 @@ export async function handleRegisters(request, env) {
     const approverName = user.name || user.username
     const now = nowISO()
     await env.DB.prepare(
-      `UPDATE registers SET status = 'closed', rejection_reason = '', updated_at = ? WHERE id = ?`
-    ).bind(now, id).run()
+      `UPDATE registers SET status = 'closed', rejection_reason = '', updated_at = ? WHERE id = ? AND tenant_id = ?`
+    ).bind(now, id, user.tenant_id).run()
 
-    // Best-effort: set closed_at and clear requested_by if the columns exist
-    // on this schema version.
     try {
       await env.DB.prepare(
-        `UPDATE registers SET closed_at = ? WHERE id = ?`
-      ).bind(now, id).run()
+        `UPDATE registers SET closed_at = ? WHERE id = ? AND tenant_id = ?`
+      ).bind(now, id, user.tenant_id).run()
     } catch {
       // Column may not exist yet until migration is applied — safe to ignore.
     }
     try {
       await env.DB.prepare(
-        `UPDATE registers SET requested_by = NULL WHERE id = ?`
-      ).bind(id).run()
+        `UPDATE registers SET requested_by = NULL WHERE id = ? AND tenant_id = ?`
+      ).bind(id, user.tenant_id).run()
     } catch {
       // Column may not exist yet until migration is applied — safe to ignore.
     }
@@ -219,7 +213,7 @@ export async function handleRegisters(request, env) {
       read: 0,
     })
 
-    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     return new Response(JSON.stringify(updated), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -231,7 +225,7 @@ export async function handleRegisters(request, env) {
     const body = await request.json().catch(() => ({}))
     const reason = body.rejection_reason || ''
 
-    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     if (!register) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -257,13 +251,13 @@ export async function handleRegisters(request, env) {
     const approverName = user.name || user.username
     const now = nowISO()
     await env.DB.prepare(
-      `UPDATE registers SET status = 'active', rejection_reason = ?, updated_at = ? WHERE id = ?`
-    ).bind(reason, now, id).run()
+      `UPDATE registers SET status = 'active', rejection_reason = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`
+    ).bind(reason, now, id, user.tenant_id).run()
 
     try {
       await env.DB.prepare(
-        `UPDATE registers SET requested_by = NULL WHERE id = ?`
-      ).bind(id).run()
+        `UPDATE registers SET requested_by = NULL WHERE id = ? AND tenant_id = ?`
+      ).bind(id, user.tenant_id).run()
     } catch {
       // Column may not exist yet until migration is applied — safe to ignore.
     }
@@ -286,7 +280,7 @@ export async function handleRegisters(request, env) {
       read: 0,
     })
 
-    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     return new Response(JSON.stringify(updated), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -299,7 +293,7 @@ export async function handleRegisters(request, env) {
     const body = await request.json().catch(() => ({}))
     const reason = body.reason || ''
 
-    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     if (!register) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -317,13 +311,13 @@ export async function handleRegisters(request, env) {
     const requesterName = user.name || user.username
     const now = nowISO()
     await env.DB.prepare(
-      `UPDATE registers SET status = 'pending_reopen', updated_at = ? WHERE id = ?`
-    ).bind(now, id).run()
+      `UPDATE registers SET status = 'pending_reopen', updated_at = ? WHERE id = ? AND tenant_id = ?`
+    ).bind(now, id, user.tenant_id).run()
 
     try {
       await env.DB.prepare(
-        `UPDATE registers SET requested_by = ? WHERE id = ?`
-      ).bind(user.id, id).run()
+        `UPDATE registers SET requested_by = ? WHERE id = ? AND tenant_id = ?`
+      ).bind(user.id, id, user.tenant_id).run()
     } catch { /* column may not exist until migration is applied */ }
 
     await createAuditLog(env, {
@@ -336,10 +330,7 @@ export async function handleRegisters(request, env) {
       newStatus: 'pending_reopen',
     })
 
-    // Notify every authorized user EXCEPT the requester that a reopen was
-    // requested. The requester must never receive their own request notice,
-    // even when the requester happens to be the register owner.
-    const reopenRecipients = await env.DB.prepare('SELECT id FROM users').all()
+    const reopenRecipients = await env.DB.prepare('SELECT id FROM users WHERE tenant_id = ?').bind(user.tenant_id).all()
     if (reopenRecipients.results) {
       for (const u of reopenRecipients.results) {
         if (u.id === user.id) continue
@@ -353,7 +344,7 @@ export async function handleRegisters(request, env) {
       }
     }
 
-    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     return new Response(JSON.stringify(updated), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -364,7 +355,7 @@ export async function handleRegisters(request, env) {
   if (method === 'POST' && url.pathname.endsWith('/approve-reopen')) {
     const id = url.pathname.split('/')[3]
 
-    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     if (!register) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -390,18 +381,18 @@ export async function handleRegisters(request, env) {
     const approverName = user.name || user.username
     const now = nowISO()
     await env.DB.prepare(
-      `UPDATE registers SET status = 'active', rejection_reason = '', updated_at = ? WHERE id = ?`
-    ).bind(now, id).run()
+      `UPDATE registers SET status = 'active', rejection_reason = '', updated_at = ? WHERE id = ? AND tenant_id = ?`
+    ).bind(now, id, user.tenant_id).run()
 
     try {
       await env.DB.prepare(
-        `UPDATE registers SET requested_by = NULL WHERE id = ?`
-      ).bind(id).run()
+        `UPDATE registers SET requested_by = NULL WHERE id = ? AND tenant_id = ?`
+      ).bind(id, user.tenant_id).run()
     } catch { /* ignore */ }
     try {
       await env.DB.prepare(
-        `UPDATE registers SET closed_at = NULL WHERE id = ?`
-      ).bind(id).run()
+        `UPDATE registers SET closed_at = NULL WHERE id = ? AND tenant_id = ?`
+      ).bind(id, user.tenant_id).run()
     } catch { /* ignore */ }
 
     await createAuditLog(env, {
@@ -422,7 +413,7 @@ export async function handleRegisters(request, env) {
       read: 0,
     })
 
-    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     return new Response(JSON.stringify(updated), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -435,7 +426,7 @@ export async function handleRegisters(request, env) {
     const body = await request.json().catch(() => ({}))
     const reason = body.rejection_reason || body.reason || ''
 
-    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const register = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     if (!register) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -461,13 +452,13 @@ export async function handleRegisters(request, env) {
     const approverName = user.name || user.username
     const now = nowISO()
     await env.DB.prepare(
-      `UPDATE registers SET status = 'closed', rejection_reason = ?, updated_at = ? WHERE id = ?`
-    ).bind(reason, now, id).run()
+      `UPDATE registers SET status = 'closed', rejection_reason = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`
+    ).bind(reason, now, id, user.tenant_id).run()
 
     try {
       await env.DB.prepare(
-        `UPDATE registers SET requested_by = NULL WHERE id = ?`
-      ).bind(id).run()
+        `UPDATE registers SET requested_by = NULL WHERE id = ? AND tenant_id = ?`
+      ).bind(id, user.tenant_id).run()
     } catch { /* ignore */ }
 
     await createAuditLog(env, {
@@ -488,7 +479,7 @@ export async function handleRegisters(request, env) {
       read: 0,
     })
 
-    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first()
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     return new Response(JSON.stringify(updated), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -500,7 +491,7 @@ export async function handleRegisters(request, env) {
     const body = await request.json();
     const now = nowISO();
 
-    const existing = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first();
+    const existing = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     if (!existing) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -510,8 +501,8 @@ export async function handleRegisters(request, env) {
 
     await env.DB.prepare(
       `UPDATE registers SET name = ?, type = ?, opening_balance = ?, description = ?, status = ?, updated_at = ?
-       WHERE id = ?`
-    ).bind(body.name || existing.name, body.type || existing.type, body.opening_balance ?? existing.opening_balance, body.description ?? existing.description, body.status || existing.status, now, id).run();
+       WHERE id = ? AND tenant_id = ?`
+    ).bind(body.name || existing.name, body.type || existing.type, body.opening_balance ?? existing.opening_balance, body.description ?? existing.description, body.status || existing.status, now, id, user.tenant_id).run();
 
     await createAuditLog(env, {
       user: user.username,
@@ -523,7 +514,7 @@ export async function handleRegisters(request, env) {
       newStatus: body.status || existing.status,
     });
 
-    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ?').bind(id).first();
+    const updated = await env.DB.prepare('SELECT * FROM registers WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     return new Response(JSON.stringify(updated), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

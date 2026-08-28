@@ -7,6 +7,7 @@ import Button from '../components/ui/Button'
 import Badge from '../components/ui/Badge'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
+import { getJoinCodes, createJoinCode } from '../services/settings'
 import './Settings.css'
 
 const currencyOptions = [
@@ -37,7 +38,7 @@ const defaultSettings = {
 
 export default function Settings() {
   const current = useAuth()
-  if (current?.role !== 'admin') {
+  if (current?.role !== 'owner' && current?.role !== 'admin') {
     return <Navigate to="/dashboard" replace />
   }
 
@@ -45,10 +46,44 @@ export default function Settings() {
   const [formData, setFormData] = useState({ ...settings })
   const [saved, setSaved] = useState(false)
 
+  const [joinCodes, setJoinCodes] = useState([])
+  const [joinCodesLoading, setJoinCodesLoading] = useState(false)
+
+  const loadJoinCodes = async () => {
+    setJoinCodesLoading(true)
+    try {
+      const res = await getJoinCodes()
+      setJoinCodes(Array.isArray(res) ? res : (res?.results || []))
+    } catch {
+      setJoinCodes([])
+    } finally {
+      setJoinCodesLoading(false)
+    }
+  }
+
+  const handleCreateCode = async () => {
+    try {
+      await createJoinCode()
+      await loadJoinCodes()
+    } catch (err) {
+      alert(err.message || 'Failed to create code')
+    }
+  }
+
+  const handleCopy = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code)
+    } catch {}
+  }
+
   // Keep the working copy in sync when settings arrive from the server.
   useEffect(() => {
     setFormData((prev) => ({ ...settings }))
   }, [settings])
+
+  useEffect(() => {
+    loadJoinCodes()
+  }, [])
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -187,6 +222,47 @@ export default function Settings() {
           <Button onClick={handleSave}>
             {saved ? 'Saved!' : 'Save Settings'}
           </Button>
+        </div>
+      </FormLayout>
+
+      <FormLayout title="Invite Codes" subtitle="Generate one-time codes to invite others to join your business">
+        <div className="join-codes-section">
+          <Button variant="success" size="sm" type="button" onClick={handleCreateCode}>Generate New Code</Button>
+          <div className="join-codes-list">
+            {joinCodesLoading && <p className="join-codes-loading">Loading...</p>}
+            {!joinCodesLoading && joinCodes.length === 0 && (
+              <p className="join-codes-empty">No invite codes yet. Generate one to get started.</p>
+            )}
+            {!joinCodesLoading && joinCodes.length > 0 && (
+              <table className="join-codes-table">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Status</th>
+                    <th>Created At</th>
+                    <th>Used At</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {joinCodes.map((c) => (
+                    <tr key={c.id}>
+                      <td className="join-code-cell">
+                        <code className="join-code-value">{c.code}</code>
+                        <Button variant="secondary" size="sm" type="button" onClick={() => handleCopy(c.code)}>Copy</Button>
+                      </td>
+                      <td>
+                        <Badge variant={c.status === 'active' ? 'success' : 'warning'}>
+                          {c.status === 'active' ? 'Active' : 'Used'}
+                        </Badge>
+                      </td>
+                      <td>{c.createdAt || '-'}</td>
+                      <td>{c.usedAt || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </div>
       </FormLayout>
     </div>

@@ -1,0 +1,101 @@
+.rejected-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-gray-50);
+  padding: var(--content-padding);
+}
+
+.rejected-card {
+  width: 100%;
+  max-width: 520px;
+  background: var(--color-white);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-xl);
+  text-align: center;
+}
+
+.rejected-icon {
+  width: 4rem;
+  height: 4rem;
+  margin: 0 auto var(--space-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-danger-light);
+  color: var(--color-danger);
+  border-radius: var(--radius-lg);
+}
+
+.rejected-title {
+  font-size: var(--font-xl);
+  font-weight: 700;
+  color: var(--color-gray-900);
+  margin-bottom: var(--space-md);
+}
+
+.rejected-message {
+  font-size: var(--font-base);
+  color: var(--color-gray-600);
+  line-height: 1.6;
+  margin-bottom: var(--space-md);
+}
+
+.rejected-reason {
+  background: var(--color-gray-50);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius);
+  padding: var(--space-md);
+  text-align: left;
+}
+
+.rejected-reason-label {
+  display: block;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  color: var(--color-gray-500);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: var(--space-xs);
+}
+
+.rejected-reason-text {
+  font-size: var(--font-sm);
+  color: var(--color-gray-700);
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .rejected-card {
+    padding: var(--space-lg);
+  }
+
+  .rejected-icon {
+    width: 3.5rem;
+    height: 3.5rem;
+    margin-bottom: var(--space-md);
+  }
+
+  .rejected-icon svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .rejected-title {
+    font-size: var(--font-lg);
+  }
+
+  .rejected-message {
+    font-size: var(--font-sm);
+  }
+
+  .rejected-reason {
+    padding: var(--space-sm) var(--space-md);
+  }
+
+  .rejected-reason-text {
+    font-size: var(--font-xs);
+  }
+}

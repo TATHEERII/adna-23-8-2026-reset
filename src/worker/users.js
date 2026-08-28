@@ -1,5 +1,5 @@
-import bcrypt from 'bcryptjs';
-import { verifySession } from './lib.js';
+﻿import bcrypt from 'bcryptjs';
+import { verifySession, enforceTenantStatus, isSuperAdmin } from './lib.js';
 
 export async function handleUsers(request, env) {
   const url = new URL(request.url);
@@ -23,9 +23,12 @@ export async function handleUsers(request, env) {
     });
   }
 
+  const tenantBlock = await enforceTenantStatus(request, env, user);
+  if (tenantBlock) return tenantBlock;
+
   if (method === 'GET' && url.pathname === '/api/users/lookup') {
     try {
-      const users = await env.DB.prepare('SELECT id, name FROM users').all();
+      const users = await env.DB.prepare('SELECT id, name FROM users WHERE tenant_id = ?').bind(user.tenant_id).all();
       return new Response(JSON.stringify(users.results || []), {
         status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -38,7 +41,7 @@ export async function handleUsers(request, env) {
     }
   }
 
-  if (!user || user.role !== 'admin') {
+  if (!user || user.role !== 'super_admin') {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -47,7 +50,7 @@ export async function handleUsers(request, env) {
 
   if (method === 'GET' && url.pathname === '/api/users') {
     try {
-      const users = await env.DB.prepare('SELECT id, username, name, email, role, status, permissions, created_at, updated_at FROM users').all();
+      const users = await env.DB.prepare('SELECT id, username, name, email, role, status, permissions, created_at, updated_at FROM users WHERE tenant_id = ?').bind(user.tenant_id).all();
       const parsed = (users.results || []).map((u) => ({
         ...u,
         permissions: u.permissions ? JSON.parse(u.permissions) : {},
@@ -78,6 +81,13 @@ export async function handleUsers(request, env) {
         });
       }
 
+      if (role === 'super_admin' && !(await isSuperAdmin(user))) {
+        return new Response(JSON.stringify({ error: 'Cannot create super_admin users' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
       const existing = await env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(username).first();
       if (existing) {
         return new Response(JSON.stringify({ error: 'Username already exists' }), {
@@ -90,8 +100,8 @@ export async function handleUsers(request, env) {
       const passwordHash = await bcrypt.hash(password, 10);
 
       await env.DB.prepare(
-        `INSERT INTO users (id, username, password_hash, name, email, role, status, permissions)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO users (id, username, password_hash, name, email, role, status, permissions, tenant_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(
         id,
         username,
@@ -100,7 +110,8 @@ export async function handleUsers(request, env) {
         email,
         role || 'user',
         status || 'active',
-        JSON.stringify(permissions || {})
+        JSON.stringify(permissions || {}),
+        user.tenant_id
       ).run();
 
       const created = await env.DB.prepare('SELECT id, username, name, email, role, status, permissions, created_at, updated_at FROM users WHERE id = ?').bind(id).first();
@@ -143,10 +154,17 @@ export async function handleUsers(request, env) {
       const body = await request.json();
       const { name, email, role, status, permissions, password } = body;
 
+      if (role === 'super_admin' && !(await isSuperAdmin(user))) {
+        return new Response(JSON.stringify({ error: 'Cannot change to super_admin role' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
       if (password) {
         const passwordHash = await bcrypt.hash(password, 10);
         await env.DB.prepare(
-        `UPDATE users SET name = ?, email = ?, role = ?, status = ?, permissions = ?, password_hash = ?, updated_at = ? WHERE id = ?`
+        `UPDATE users SET name = ?, email = ?, role = ?, status = ?, permissions = ?, password_hash = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`
       ).bind(
         name,
         email,
@@ -155,11 +173,12 @@ export async function handleUsers(request, env) {
         JSON.stringify(permissions || {}),
         passwordHash,
         new Date().toISOString(),
-        id
+        id,
+        user.tenant_id
       ).run();
       } else {
         await env.DB.prepare(
-          `UPDATE users SET name = ?, email = ?, role = ?, status = ?, permissions = ?, updated_at = ? WHERE id = ?`
+          `UPDATE users SET name = ?, email = ?, role = ?, status = ?, permissions = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`
         ).bind(
           name,
           email,
@@ -167,7 +186,8 @@ export async function handleUsers(request, env) {
           status,
           JSON.stringify(permissions || {}),
           new Date().toISOString(),
-          id
+          id,
+          user.tenant_id
         ).run();
       }
 
@@ -208,7 +228,7 @@ export async function handleUsers(request, env) {
         });
       }
 
-      await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id).run();
+      await env.DB.prepare('DELETE FROM users WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).run();
       return new Response(JSON.stringify({ success: true }), {
         status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -226,3 +246,4 @@ export async function handleUsers(request, env) {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });
 }
+

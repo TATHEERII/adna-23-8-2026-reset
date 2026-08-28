@@ -1,9 +1,12 @@
-﻿import { verifySession, createAuditLog, nowISO } from './lib.js';
+﻿import { verifySession, createAuditLog, nowISO, enforceTenantStatus } from './lib.js';
 
 export async function handleNotifications(request, env) {
   const url = new URL(request.url);
   const method = request.method;
   const user = await verifySession(request, env);
+
+  const tenantBlock = await enforceTenantStatus(request, env, user);
+  if (tenantBlock) return tenantBlock;
 
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -24,8 +27,8 @@ export async function handleNotifications(request, env) {
 
   if (method === 'GET' && url.pathname === '/api/notifications') {
     const unreadOnly = url.searchParams.get('unread') === 'true';
-    let query = 'SELECT * FROM notifications WHERE user_id = ?';
-    const params = [user.id];
+    let query = 'SELECT * FROM notifications WHERE user_id = ? AND tenant_id = ?';
+    const params = [user.id, user.tenant_id];
 
     if (unreadOnly) {
       query += ' AND read = 0';
@@ -55,8 +58,8 @@ export async function handleNotifications(request, env) {
     const placeholders = ids.map(() => '?').join(',');
 
     await env.DB.prepare(
-      `UPDATE notifications SET read = 1 WHERE id IN (${placeholders}) AND user_id = ?`
-     ).bind(...ids, user.id).run();
+      `UPDATE notifications SET read = 1 WHERE id IN (${placeholders}) AND user_id = ? AND tenant_id = ?`
+     ).bind(...ids, user.id, user.tenant_id).run();
 
     await createAuditLog(env, {
       user: user.username,

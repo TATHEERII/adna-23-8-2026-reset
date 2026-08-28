@@ -89,8 +89,61 @@
     font-size: var(--font-sm);
   }
 
-  .approval-note {
+   .approval-note {
     font-size: var(--font-xs);
     margin-top: var(--space-sm);
   }
+}
+
+.join-codes-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.join-codes-loading,
+.join-codes-empty {
+  font-size: var(--font-sm);
+  color: var(--color-gray-500);
+  margin: var(--space-sm) 0;
+}
+
+.join-codes-table {
+  width: 100%;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.join-codes-table th,
+.join-codes-table td {
+  padding: var(--space-sm) var(--space-md);
+  text-align: left;
+  border-bottom: 1px solid var(--color-gray-200);
+  font-size: var(--font-sm);
+}
+
+.join-codes-table th {
+  background-color: var(--color-gray-50);
+  font-weight: 600;
+  color: var(--color-gray-700);
+}
+
+.join-codes-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.join-code-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.join-code-value {
+  font-family: 'Courier New', monospace;
+  font-weight: 600;
+  font-size: var(--font-sm);
+  background-color: var(--color-gray-100);
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
 }

@@ -1,9 +1,12 @@
-﻿import { verifySession } from './lib.js';
+﻿import { verifySession, enforceTenantStatus } from './lib.js';
 
 export async function handleReports(request, env) {
   const url = new URL(request.url);
   const method = request.method;
   const user = await verifySession(request, env);
+
+  const tenantBlock = await enforceTenantStatus(request, env, user);
+  if (tenantBlock) return tenantBlock;
 
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -46,11 +49,11 @@ export async function handleReports(request, env) {
   }
 
   const registerFilter = registerId ? ' AND register_id = ?' : '';
-  const allParams = [...dateParams];
+  const allParams = [...dateParams, user.tenant_id];
   if (registerId) allParams.push(registerId);
 
   if (type === '/sales') {
-    let query = `SELECT * FROM sales WHERE status = '\''approved'\''${dateFilter}${registerFilter} ORDER BY date DESC`;
+    let query = `SELECT * FROM sales WHERE status = '\''approved'\''${dateFilter}${registerFilter} AND tenant_id = ? ORDER BY date DESC`;
     const stmt = env.DB.prepare(query);
     const rows = allParams.length > 0 ? await stmt.bind(...allParams).all() : await stmt.all();
     const total = rows.results ? rows.results.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) : 0;
@@ -61,7 +64,7 @@ export async function handleReports(request, env) {
   }
 
   if (type === '/purchases') {
-    let query = `SELECT * FROM purchases WHERE status = '\''approved'\''${dateFilter}${registerFilter} ORDER BY date DESC`;
+    let query = `SELECT * FROM purchases WHERE status = '\''approved'\''${dateFilter}${registerFilter} AND tenant_id = ? ORDER BY date DESC`;
     const stmt = env.DB.prepare(query);
     const rows = allParams.length > 0 ? await stmt.bind(...allParams).all() : await stmt.all();
     const total = rows.results ? rows.results.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) : 0;
@@ -72,7 +75,7 @@ export async function handleReports(request, env) {
   }
 
   if (type === '/expenses') {
-    let query = `SELECT * FROM expenses WHERE status = '\''approved'\''${dateFilter}${registerFilter} ORDER BY date DESC`;
+    let query = `SELECT * FROM expenses WHERE status = '\''approved'\''${dateFilter}${registerFilter} AND tenant_id = ? ORDER BY date DESC`;
     const stmt = env.DB.prepare(query);
     const rows = allParams.length > 0 ? await stmt.bind(...allParams).all() : await stmt.all();
     const total = rows.results ? rows.results.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) : 0;
@@ -83,7 +86,7 @@ export async function handleReports(request, env) {
   }
 
   if (type === '/payments') {
-    let query = `SELECT * FROM payments WHERE status = '\''approved'\''${dateFilter}${registerFilter} ORDER BY date DESC`;
+    let query = `SELECT * FROM payments WHERE status = '\''approved'\''${dateFilter}${registerFilter} AND tenant_id = ? ORDER BY date DESC`;
     const stmt = env.DB.prepare(query);
     const rows = allParams.length > 0 ? await stmt.bind(...allParams).all() : await stmt.all();
     const total = rows.results ? rows.results.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) : 0;
@@ -95,14 +98,14 @@ export async function handleReports(request, env) {
 
   if (type === '/profitloss') {
     const salesRows = await env.DB.prepare(
-      `SELECT amount, date, register_id FROM sales WHERE status = '\''approved'\''${dateFilter}`
-    ).all();
+      `SELECT amount, date, register_id FROM sales WHERE status = '\''approved'\''${dateFilter} AND tenant_id = ?`
+    ).bind(user.tenant_id).all();
     const purchaseRows = await env.DB.prepare(
-      `SELECT amount, date, register_id FROM purchases WHERE status = '\''approved'\''${dateFilter}`
-    ).all();
+      `SELECT amount, date, register_id FROM purchases WHERE status = '\''approved'\''${dateFilter} AND tenant_id = ?`
+    ).bind(user.tenant_id).all();
     const expenseRows = await env.DB.prepare(
-      `SELECT amount, date, register_id FROM expenses WHERE status = '\''approved'\''${dateFilter}`
-    ).all();
+      `SELECT amount, date, register_id FROM expenses WHERE status = '\''approved'\''${dateFilter} AND tenant_id = ?`
+    ).bind(user.tenant_id).all();
 
     const totalSales = salesRows.results ? salesRows.results.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) : 0;
     const totalPurchases = purchaseRows.results ? purchaseRows.results.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) : 0;
@@ -120,9 +123,14 @@ export async function handleReports(request, env) {
   }
 
   if (type === '/registers') {
-    let query = `SELECT * FROM registers${dateFilter ? " WHERE created_at >= ?" : ""}`;
+    let query = `SELECT * FROM registers WHERE tenant_id = ?`;
+    const params = [user.tenant_id];
+    if (dateFrom) {
+      query += ' AND created_at >= ?';
+      params.push(dateFrom);
+    }
     const stmt = env.DB.prepare(query);
-    const rows = dateFrom ? await stmt.bind(dateFrom).all() : await stmt.all();
+    const rows = params.length > 0 ? await stmt.bind(...params).all() : await stmt.all();
     return new Response(JSON.stringify(rows.results || []), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

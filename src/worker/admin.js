@@ -1,4 +1,4 @@
-import { verifySession, createAuditLog, getSettings } from './lib.js';
+import { verifySession, createAuditLog, getSettings, enforceTenantStatus } from './lib.js';
 
 export async function handleAdmin(request, env) {
   const url = new URL(request.url);
@@ -15,12 +15,14 @@ export async function handleAdmin(request, env) {
     return new Response(null, { headers: corsHeaders });
   }
 
-  if (!user || user.role !== 'admin') {
+  if (!user || user.role !== 'super_admin') {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
+
+  await enforceTenantStatus(request, env, user);
 
   if (method === 'DELETE' && url.pathname === '/api/admin/reset') {
     try {

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+﻿import { useState, useMemo, useEffect, useRef } from 'react'
 import { Navigate } from 'react-router-dom'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
@@ -21,8 +21,10 @@ const statusOptions = [
 ]
 
 const roleOptions = [
-  { value: 'user', label: 'User' },
+  { value: 'super_admin', label: 'Super Admin' },
+  { value: 'owner', label: 'Owner' },
   { value: 'admin', label: 'Admin' },
+  { value: 'member', label: 'Member' },
 ]
 
 const permissionOptions = [
@@ -46,7 +48,7 @@ export default function AdminUsers() {
   const current = useAuth()
   const { refreshData } = useData()
   const { refreshSettings } = useSettings()
-  if (current?.role !== 'admin') {
+  if (current?.role !== 'super_admin') {
     return <Navigate to="/dashboard" replace />
   }
 
@@ -290,7 +292,7 @@ export default function AdminUsers() {
     {
       key: 'role',
       label: 'Role',
-      render: (val) => <Badge variant={val === 'admin' ? 'warning' : 'default'}>{val}</Badge>,
+      render: (val) => <Badge variant={val === 'super_admin' ? 'warning' : val === 'owner' || val === 'admin' ? 'info' : 'default'}>{val}</Badge>,
     },
     {
       key: 'status',
@@ -311,7 +313,7 @@ export default function AdminUsers() {
           <button className="table-action-btn" onClick={() => openPermissions(row)} title="Manage Permissions">
             Permissions
           </button>
-          {row.role !== 'admin' && (
+          {row.role !== 'super_admin' && (
             <button
               className={`table-action-btn ${row.status === 'active' ? 'table-action-btn-danger' : 'table-action-btn-success'}`}
               onClick={() => toggleStatus(row.id)}
@@ -359,7 +361,7 @@ export default function AdminUsers() {
           </div>
           <div className="view-row">
             <span className="view-label">Role</span>
-            <span className="view-value"><Badge variant={selectedUser.role === 'admin' ? 'warning' : 'default'}>{selectedUser.role}</Badge></span>
+            <span className="view-value"><Badge variant={selectedUser.role === 'super_admin' ? 'warning' : selectedUser.role === 'owner' || selectedUser.role === 'admin' ? 'info' : 'default'}>{selectedUser.role}</Badge></span>
           </div>
           <div className="view-row">
             <span className="view-label">Status</span>
@@ -392,7 +394,7 @@ export default function AdminUsers() {
         </div>
         <div className="modal-form-actions">
           <Button variant="secondary" onClick={() => { setShowDetailsModal(false); setSelectedUser(null); }}>Close</Button>
-          {selectedUser.role !== 'admin' && (
+          {selectedUser.role !== 'super_admin' && (
             <Button variant="danger" onClick={() => { toggleStatus(selectedUser.id); setShowDetailsModal(false); setSelectedUser(null); }}>
               {selectedUser.status === 'active' ? 'Deactivate User' : 'Activate User'}
             </Button>
@@ -449,7 +451,7 @@ export default function AdminUsers() {
   return (
     <div className="admin-page">
       <div className="page-header">
-        <h1 className="page-title">Admin / Users</h1>
+        <h1 className="page-title">Super Admin / Users</h1>
         <p className="page-subtitle">Manage users and monitor system activity.</p>
       </div>
 

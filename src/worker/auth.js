@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+﻿import bcrypt from 'bcryptjs';
 import { sign } from 'hono/jwt';
 import { verifySession as getSession, generateResetToken } from './lib.js';
 
@@ -54,6 +54,7 @@ export async function handleAuth(request, env) {
       username: user.username,
       role: user.role,
       permissions: JSON.parse(user.permissions || '{}'),
+      tenant_id: user.tenant_id || null,
     };
 
     const token = await sign(payload, env.JWT_SECRET || 'dev-secret-change-in-production');
@@ -62,6 +63,7 @@ export async function handleAuth(request, env) {
       userId: user.id,
       username: user.username,
       role: user.role,
+      tenantId: user.tenant_id || null,
       expiresAt: Date.now() + (7 * 24 * 60 * 60 * 1000),
     }), { expirationTtl: 7 * 24 * 60 * 60 });
 
@@ -74,6 +76,7 @@ export async function handleAuth(request, env) {
         email: user.email,
         role: user.role,
         permissions: JSON.parse(user.permissions || '{}'),
+        tenant_id: user.tenant_id || null,
       },
     }), {
       status: 200,
@@ -109,6 +112,7 @@ export async function handleAuth(request, env) {
       email: user.email,
       role: user.role,
       permissions: user.permissions,
+      tenant_id: user.tenant_id || null,
     }), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -189,6 +193,102 @@ export async function handleAuth(request, env) {
     });
   }
 
+  if (method === 'POST' && url.pathname === '/api/auth/google') {
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      const raw = await request.text();
+      return new Response(JSON.stringify({ error: 'Invalid JSON', details: e.message, raw: raw.slice(0, 100) }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const { id_token } = body;
+
+    const tokenInfoRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(id_token)}`);
+    if (tokenInfoRes.status !== 200) {
+      return new Response(JSON.stringify({ error: 'Invalid Google token' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const tokenInfo = await tokenInfoRes.json();
+    if (!tokenInfo.email) {
+      return new Response(JSON.stringify({ error: 'Invalid Google token' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const email = tokenInfo.email;
+    const name = tokenInfo.name || email.split('@')[0];
+    const googleSub = tokenInfo.sub;
+
+    let user = await env.DB.prepare('SELECT * FROM users WHERE email = ?')
+      .bind(email)
+      .first();
+
+    if (!user) {
+      const id = crypto.randomUUID();
+      const baseUsername = email.split('@')[0];
+      let username = baseUsername;
+      let counter = 1;
+      while (await env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(username).first()) {
+        username = `${baseUsername}${counter}`;
+        counter++;
+      }
+
+      const passwordHash = await bcrypt.hash(crypto.randomUUID(), 10);
+
+      await env.DB.prepare(
+        'INSERT INTO users (id, username, password_hash, name, email, role, status, permissions) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(id, username, passwordHash, name, email, 'owner', 'active', '{}').run();
+
+      user = { id, username, name, email, role: 'owner', status: 'active', permissions: '{}' };
+    } else {
+      await env.DB.prepare('UPDATE users SET updated_at = datetime("now") WHERE id = ?')
+        .bind(user.id)
+        .run();
+    }
+
+    const payload = {
+      sub: user.id,
+      username: user.username,
+      role: user.role,
+      permissions: JSON.parse(user.permissions || '{}'),
+      tenant_id: user.tenant_id || null,
+    };
+
+    const token = await sign(payload, env.JWT_SECRET || 'dev-secret-change-in-production');
+
+    await env.SESSIONS_V2.put(token, JSON.stringify({
+      userId: user.id,
+      username: user.username,
+      role: user.role,
+      tenantId: user.tenant_id || null,
+      expiresAt: Date.now() + (7 * 24 * 60 * 60 * 1000),
+    }), { expirationTtl: 7 * 24 * 60 * 60 });
+
+    return new Response(JSON.stringify({
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        permissions: JSON.parse(user.permissions || '{}'),
+        tenant_id: user.tenant_id || null,
+      },
+    }), {
+      status: 200,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
   return new Response(JSON.stringify({ error: 'Not Found' }), {
     status: 404,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -198,7 +298,7 @@ export async function handleAuth(request, env) {
 async function sendEmail(env, to, resetUrl) {
   const apiUrl = env.RESET_EMAIL_API_URL;
   const apiKey = env.RESET_EMAIL_API_KEY;
-  const fromEmail = env.RESET_EMAIL_FROM || 'noreply@importbiz.com';
+  const fromEmail = env.RESET_EMAIL_API_FROM || 'noreply@importbiz.com';
 
   if (!apiUrl || !apiKey) {
     console.warn('Email service not configured. Reset URL:', resetUrl);

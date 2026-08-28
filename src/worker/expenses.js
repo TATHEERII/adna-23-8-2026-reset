@@ -1,4 +1,4 @@
-﻿import { verifySession, generateId, nowISO, createAuditLog, setOptionalColumns } from './lib.js';
+﻿import { verifySession, generateId, nowISO, createAuditLog, setOptionalColumns, enforceTenantStatus } from './lib.js';
 
 export async function handleExpenses(request, env) {
   const url = new URL(request.url);
@@ -22,12 +22,16 @@ export async function handleExpenses(request, env) {
     });
   }
 
+  const tenantBlock = await enforceTenantStatus(request, env, user);
+  if (tenantBlock) return tenantBlock;
+
   if (method === 'GET' && url.pathname === '/api/expenses') {
     const status = url.searchParams.get('status');
     const registerId = url.searchParams.get('register_id');
 
     let query = 'SELECT * FROM expenses WHERE 1=1';
     const params = [];
+    query += ' AND tenant_id = ?'; params.push(user.tenant_id);
 
     if (status) { query += ' AND status = ?'; params.push(status); }
     if (registerId) { query += ' AND register_id = ?'; params.push(registerId); }
@@ -44,7 +48,7 @@ export async function handleExpenses(request, env) {
 
   if (method === 'GET' && url.pathname.startsWith('/api/expenses/')) {
     const id = url.pathname.split('/')[3];
-    const expense = await env.DB.prepare('SELECT * FROM expenses WHERE id = ?').bind(id).first();
+    const expense = await env.DB.prepare('SELECT * FROM expenses WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     if (!expense) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -71,9 +75,9 @@ export async function handleExpenses(request, env) {
     const now = nowISO()
 
     await env.DB.prepare(
-      `INSERT INTO expenses (id, expense_number, date, register_id, category, description, amount, status, created_by, rejection_reason, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(id, body.expense_number, body.date, body.register_id, body.category || null, body.description || null, body.amount, body.status || 'draft', user.id, null, now, now).run();
+      `INSERT INTO expenses (id, expense_number, date, register_id, category, description, amount, status, created_by, rejection_reason, created_at, updated_at, tenant_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(id, body.expense_number, body.date, body.register_id, body.category || null, body.description || null, body.amount, body.status || 'draft', user.id, null, now, now, user.tenant_id).run();
 
     await setOptionalColumns(env, 'expenses', id, { notes: body.notes, paid_through: body.paid_through });
 
@@ -85,7 +89,7 @@ export async function handleExpenses(request, env) {
       description: `Created expense ${body.expense_number}`,
     });
 
-    const newExpense = await env.DB.prepare('SELECT * FROM expenses WHERE id = ?').bind(id).first();
+    const newExpense = await env.DB.prepare('SELECT * FROM expenses WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     return new Response(JSON.stringify(newExpense), {
       status: 201,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -97,7 +101,7 @@ export async function handleExpenses(request, env) {
     const body = await request.json()
     const now = nowISO()
 
-    const existing = await env.DB.prepare('SELECT * FROM expenses WHERE id = ?').bind(id).first()
+    const existing = await env.DB.prepare('SELECT * FROM expenses WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     if (!existing) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -116,8 +120,8 @@ export async function handleExpenses(request, env) {
 
     await env.DB.prepare(
       `UPDATE expenses SET expense_number = ?, date = ?, register_id = ?, category = ?, description = ?, amount = ?, status = ?, rejection_reason = ?, updated_at = ?
-       WHERE id = ?`
-      ).bind(body.expense_number || existing.expense_number, body.date || existing.date, body.register_id || existing.register_id, body.category ?? existing.category, body.description ?? existing.description, body.amount ?? existing.amount, body.status || existing.status, body.rejection_reason ?? existing.rejection_reason, now, id).run();
+       WHERE id = ? AND tenant_id = ?`
+      ).bind(body.expense_number || existing.expense_number, body.date || existing.date, body.register_id || existing.register_id, body.category ?? existing.category, body.description ?? existing.description, body.amount ?? existing.amount, body.status || existing.status, body.rejection_reason ?? existing.rejection_reason, now, id, user.tenant_id).run();
 
     await setOptionalColumns(env, 'expenses', id, { notes: body.notes, paid_through: body.paid_through });
 
@@ -131,7 +135,7 @@ export async function handleExpenses(request, env) {
       newStatus: body.status || existing.status,
     });
 
-    const updated = await env.DB.prepare('SELECT * FROM expenses WHERE id = ?').bind(id).first();
+    const updated = await env.DB.prepare('SELECT * FROM expenses WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     return new Response(JSON.stringify(updated), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

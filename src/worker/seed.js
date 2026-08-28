@@ -24,7 +24,7 @@ export async function seed(env) {
     passwordHash,
     'System Admin',
     'imranafmdc@gmail.com',
-    'admin',
+    'super_admin',
     'active',
     JSON.stringify({
       canCreateRegister: true,

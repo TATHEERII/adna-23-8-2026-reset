@@ -1,21 +1,21 @@
-import { useState, useEffect } from 'react'
+﻿import { useState, useEffect } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import './Sidebar.css'
 
 const allNavItems = [
-  { path: '/dashboard', label: 'Dashboard', icon: '📊', roles: ['user'] },
-  { path: '/registers', label: 'Registers', icon: '📒', roles: ['user'] },
-  { path: '/purchase', label: 'Purchase', icon: '🛒', roles: ['user'] },
-  { path: '/sales', label: 'Sales', icon: '💰', roles: ['user'] },
-  { path: '/expenses', label: 'Expenses', icon: '🧾', roles: ['user'] },
-  { path: '/payments', label: 'Payments', icon: '💳', roles: ['user'] },
-  { path: '/account-ledger', label: 'Account Ledger', icon: '📋', roles: ['user'] },
-  { path: '/approvals', label: 'Approvals', icon: '✅', roles: ['user'] },
-  { path: '/reports', label: 'Reports', icon: '📈', roles: ['user'] },
-  { path: '/audit-log', label: 'Audit Log', icon: '🕒', roles: ['user'] },
-  { path: '/admin', label: 'Admin / Users', icon: '👥', roles: ['admin'] },
-  { path: '/settings', label: 'Settings', icon: '⚙️', roles: ['admin'] },
+  { path: '/dashboard', label: 'Dashboard', icon: '📊', roles: ['owner', 'admin', 'member'] },
+  { path: '/registers', label: 'Registers', icon: '📒', roles: ['owner', 'admin', 'member'] },
+  { path: '/purchase', label: 'Purchase', icon: '🛒', roles: ['owner', 'admin', 'member'] },
+  { path: '/sales', label: 'Sales', icon: '💰', roles: ['owner', 'admin', 'member'] },
+  { path: '/expenses', label: 'Expenses', icon: '🧾', roles: ['owner', 'admin', 'member'] },
+  { path: '/payments', label: 'Payments', icon: '💳', roles: ['owner', 'admin', 'member'] },
+  { path: '/account-ledger', label: 'Account Ledger', icon: '📋', roles: ['owner', 'admin', 'member'] },
+  { path: '/approvals', label: 'Approvals', icon: '✅', roles: ['owner', 'admin', 'member'] },
+  { path: '/reports', label: 'Reports', icon: '📈', roles: ['owner', 'admin', 'member'] },
+  { path: '/audit-log', label: 'Audit Log', icon: '🕒', roles: ['owner', 'admin', 'member'] },
+  { path: '/super-admin', label: 'Super Admin', icon: '👥', roles: ['super_admin'] },
+  { path: '/settings', label: 'Settings', icon: '⚙️', roles: ['owner', 'admin', 'member', 'super_admin'] },
 ]
 
 export default function Sidebar({ user, onClose, sidebarOpen, collapsed, onLogout }) {

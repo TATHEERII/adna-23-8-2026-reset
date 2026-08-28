@@ -1,0 +1,68 @@
+.pending-approval-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-gray-50);
+  padding: var(--content-padding);
+}
+
+.pending-approval-card {
+  width: 100%;
+  max-width: 520px;
+  background: var(--color-white);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-xl);
+  text-align: center;
+}
+
+.pending-approval-icon {
+  width: 4rem;
+  height: 4rem;
+  margin: 0 auto var(--space-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  border-radius: var(--radius-lg);
+}
+
+.pending-approval-title {
+  font-size: var(--font-xl);
+  font-weight: 700;
+  color: var(--color-gray-900);
+  margin-bottom: var(--space-md);
+}
+
+.pending-approval-message {
+  font-size: var(--font-base);
+  color: var(--color-gray-600);
+  line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+  .pending-approval-card {
+    padding: var(--space-lg);
+  }
+
+  .pending-approval-icon {
+    width: 3.5rem;
+    height: 3.5rem;
+    margin-bottom: var(--space-md);
+  }
+
+  .pending-approval-icon svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .pending-approval-title {
+    font-size: var(--font-lg);
+  }
+
+  .pending-approval-message {
+    font-size: var(--font-sm);
+  }
+}

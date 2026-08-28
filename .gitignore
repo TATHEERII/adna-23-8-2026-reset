@@ -3,3 +3,15 @@ dist
 .vite
 .DS_Store
 *.local
+
+# Wrangler
+.wrangler
+.wrangler-state
+
+# Kilo internal
+.kilo
+
+# Temporary files
+_tmp*
+_test*
+_writer.py

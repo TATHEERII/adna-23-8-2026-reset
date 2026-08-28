@@ -1,0 +1,11 @@
+﻿ALTER TABLE users ADD COLUMN tenant_id TEXT;
+ALTER TABLE registers ADD COLUMN tenant_id TEXT;
+ALTER TABLE purchases ADD COLUMN tenant_id TEXT;
+ALTER TABLE sales ADD COLUMN tenant_id TEXT;
+ALTER TABLE expenses ADD COLUMN tenant_id TEXT;
+ALTER TABLE payments ADD COLUMN tenant_id TEXT;
+ALTER TABLE notifications ADD COLUMN tenant_id TEXT;
+ALTER TABLE audit_logs ADD COLUMN tenant_id TEXT;
+ALTER TABLE sync_queue ADD COLUMN tenant_id TEXT;
+ALTER TABLE sync_conflicts ADD COLUMN tenant_id TEXT;
+ALTER TABLE settings ADD COLUMN tenant_id TEXT;

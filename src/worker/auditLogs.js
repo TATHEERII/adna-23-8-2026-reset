@@ -1,9 +1,12 @@
-﻿import { verifySession } from './lib.js';
+﻿import { verifySession, enforceTenantStatus } from './lib.js';
 
 export async function handleAuditLogs(request, env) {
   const url = new URL(request.url);
   const method = request.method;
   const user = await verifySession(request, env);
+
+  const tenantBlock = await enforceTenantStatus(request, env, user);
+  if (tenantBlock) return tenantBlock;
 
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -35,6 +38,11 @@ export async function handleAuditLogs(request, env) {
     if (dateTo) { query += ' AND date <= ?'; params.push(dateTo); }
     if (module) { query += ' AND module = ?'; params.push(module); }
     if (action) { query += ' AND action = ?'; params.push(action); }
+
+    if (user.role !== 'super_admin') {
+      query += ' AND tenant_id = ?';
+      params.push(user.tenant_id);
+    }
 
     query += ' ORDER BY date DESC, time DESC LIMIT 200';
     const stmt = env.DB.prepare(query);

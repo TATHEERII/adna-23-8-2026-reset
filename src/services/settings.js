@@ -7,3 +7,11 @@ export async function getSettings() {
 export async function updateSettings(data) {
   return api.put('/api/settings', data)
 }
+
+export async function getJoinCodes() {
+  return api.get('/api/settings/join-codes')
+}
+
+export async function createJoinCode() {
+  return api.post('/api/settings/join-codes')
+}

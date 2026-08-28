@@ -1,4 +1,5 @@
-﻿import { verifySession, generateId, nowISO, createAuditLog, setOptionalColumns } from './lib.js';
+import { verifySession, generateId, nowISO, createAuditLog, setOptionalColumns } from './lib.js';
+import { enforceTenantStatus } from './lib.js';
 
 export async function handlePurchases(request, env) {
   const url = new URL(request.url);
@@ -22,12 +23,15 @@ export async function handlePurchases(request, env) {
     });
   }
 
+  const tenantBlock = await enforceTenantStatus(request, env, user);
+  if (tenantBlock) return tenantBlock;
+
   if (method === 'GET' && url.pathname === '/api/purchases') {
     const status = url.searchParams.get('status');
     const registerId = url.searchParams.get('register_id');
 
-    let query = 'SELECT * FROM purchases WHERE 1=1';
-    const params = [];
+    let query = 'SELECT * FROM purchases WHERE 1=1 AND tenant_id = ?';
+    const params = [user.tenant_id];
 
     if (status) { query += ' AND status = ?'; params.push(status); }
     if (registerId) { query += ' AND register_id = ?'; params.push(registerId); }
@@ -44,7 +48,7 @@ export async function handlePurchases(request, env) {
 
   if (method === 'GET' && url.pathname.startsWith('/api/purchases/')) {
     const id = url.pathname.split('/')[3];
-    const purchase = await env.DB.prepare('SELECT * FROM purchases WHERE id = ?').bind(id).first();
+    const purchase = await env.DB.prepare('SELECT * FROM purchases WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     if (!purchase) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -59,7 +63,7 @@ export async function handlePurchases(request, env) {
 
   if (method === 'POST' && url.pathname === '/api/purchases') {
     const body = await request.json()
-    const register = await env.DB.prepare('SELECT status FROM registers WHERE id = ?').bind(body.register_id).first()
+    const register = await env.DB.prepare('SELECT status FROM registers WHERE id = ? AND tenant_id = ?').bind(body.register_id, user.tenant_id).first()
     if (register && register.status === 'closed') {
       return new Response(JSON.stringify({ error: 'Cannot create transaction in a closed register' }), {
         status: 403,
@@ -71,9 +75,9 @@ export async function handlePurchases(request, env) {
     const now = nowISO()
 
     await env.DB.prepare(
-      `INSERT INTO purchases (id, purchase_number, date, register_id, supplier_name, description, amount, status, created_by, rejection_reason, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(id, body.purchase_number, body.date, body.register_id, body.supplier_name || null, body.description || null, body.amount, body.status || 'draft', user.id, null, now, now).run();
+      `INSERT INTO purchases (id, tenant_id, purchase_number, date, register_id, supplier_name, description, amount, status, created_by, rejection_reason, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(id, user.tenant_id, body.purchase_number, body.date, body.register_id, body.supplier_name || null, body.description || null, body.amount, body.status || 'draft', user.id, null, now, now).run();
 
     await setOptionalColumns(env, 'purchases', id, { notes: body.notes });
 
@@ -85,7 +89,7 @@ export async function handlePurchases(request, env) {
       description: `Created purchase ${body.purchase_number}`,
     });
 
-    const newPurchase = await env.DB.prepare('SELECT * FROM purchases WHERE id = ?').bind(id).first();
+    const newPurchase = await env.DB.prepare('SELECT * FROM purchases WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     return new Response(JSON.stringify(newPurchase), {
       status: 201,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -97,7 +101,7 @@ export async function handlePurchases(request, env) {
     const body = await request.json()
     const now = nowISO()
 
-    const existing = await env.DB.prepare('SELECT * FROM purchases WHERE id = ?').bind(id).first()
+    const existing = await env.DB.prepare('SELECT * FROM purchases WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first()
     if (!existing) {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,
@@ -106,7 +110,7 @@ export async function handlePurchases(request, env) {
     }
 
     const registerId = body.register_id || existing.register_id
-    const register = await env.DB.prepare('SELECT status FROM registers WHERE id = ?').bind(registerId).first()
+    const register = await env.DB.prepare('SELECT status FROM registers WHERE id = ? AND tenant_id = ?').bind(registerId, user.tenant_id).first()
     if (register && register.status === 'closed') {
       return new Response(JSON.stringify({ error: 'Cannot update transaction in a closed register' }), {
         status: 403,
@@ -116,8 +120,8 @@ export async function handlePurchases(request, env) {
 
     await env.DB.prepare(
       `UPDATE purchases SET purchase_number = ?, date = ?, register_id = ?, supplier_name = ?, description = ?, amount = ?, status = ?, rejection_reason = ?, updated_at = ?
-       WHERE id = ?`
-      ).bind(body.purchase_number || existing.purchase_number, body.date || existing.date, body.register_id || existing.register_id, body.supplier_name ?? existing.supplier_name, body.description ?? existing.description, body.amount ?? existing.amount, body.status || existing.status, body.rejection_reason ?? existing.rejection_reason, now, id).run();
+       WHERE id = ? AND tenant_id = ?`
+      ).bind(body.purchase_number || existing.purchase_number, body.date || existing.date, body.register_id || existing.register_id, body.supplier_name ?? existing.supplier_name, body.description ?? existing.description, body.amount ?? existing.amount, body.status || existing.status, body.rejection_reason ?? existing.rejection_reason, now, id, user.tenant_id).run();
 
     await setOptionalColumns(env, 'purchases', id, { notes: body.notes });
 
@@ -131,7 +135,7 @@ export async function handlePurchases(request, env) {
       newStatus: body.status || existing.status,
     });
 
-    const updated = await env.DB.prepare('SELECT * FROM purchases WHERE id = ?').bind(id).first();
+    const updated = await env.DB.prepare('SELECT * FROM purchases WHERE id = ? AND tenant_id = ?').bind(id, user.tenant_id).first();
     return new Response(JSON.stringify(updated), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

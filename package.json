@@ -15,7 +15,8 @@
     "db:seed": "wrangler d1 execute importbiz-db --file=src/worker/db/schema.sql",
     "db:migrate:notes": "node migrate_add_notes.cjs",
     "kv:create": "wrangler kv namespace create SESSIONS_V2",
-    "kv:create:cache": "wrangler kv namespace create CACHE_V2"
+    "kv:create:cache": "wrangler kv namespace create CACHE_V2",
+    "db:seed:data": "curl -X POST http://localhost:8787/api/seed -H \"x-seed-key: dev-seed-key-change-in-production\""
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

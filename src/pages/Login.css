@@ -1,4 +1,4 @@
-.login-page {
+﻿.login-page {
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -176,6 +176,35 @@
   text-decoration: underline;
 }
 
+.login-google-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  background-color: var(--color-white);
+  color: var(--color-gray-700);
+  border: 1px solid var(--color-gray-300);
+  border-radius: var(--radius);
+  font-size: var(--font-md);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+  margin-top: var(--space-xs);
+}
+
+.login-google-btn:hover {
+  background-color: var(--color-gray-50);
+  border-color: var(--color-gray-400);
+}
+
+.login-google-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+}
+
 @media (max-width: 640px) {
   .login-card {
     padding: var(--space-md);
@@ -231,5 +260,9 @@
 
   .login-forgot-link {
     font-size: var(--font-xs);
+  }
+
+  .login-google-btn {
+    font-size: var(--font-sm);
   }
 }
